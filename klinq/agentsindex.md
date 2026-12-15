@@ -485,7 +485,7 @@ ER-Diagramm und Feldbeschreibungen: [`docs/datenmodell.md`](docs/datenmodell.md)
   (`helpdesk-ai.js` für Textfelder inkl. Rechtschreibprüfung über `data-hd-field`, `helpdesk-mail.js` für den
   Mail-Editor im Ticket – gleiche Styles
   `.hd-ctx-menu`/`.hd-ai-dialog`, gemeinsame `window.AppUI`; die Empfängerauswahl nutzt `picker.js`),
-  Zusammenführen-Dialog (`helpdesk-merge.js`),
+  Zusammenführen-Dialog (`helpdesk-merge.js`, seitenübergreifende Sammelauswahl `helpdesk-merge-bulk.js` via `sessionStorage`),
   Anheften von Kommunikations- und Aufgaben-Einträgen ohne Neuladen (`helpdesk-pins.js`),
   Bildanhänge im Overlay (`ui.js`, Links mit `data-image-overlay`).
 - CSS ist nach `base/`, `layout/`, `components/`, `pages/`, `utilities/` gegliedert und wird über

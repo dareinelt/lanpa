@@ -4,6 +4,8 @@ $closed = in_array($ticket['status_category'], ['resolved', 'closed', 'cancelled
 $isMerged = $ticket['merged_into_ticket_id'] !== null;
 $readOnly = $isMerged;
 $isForwardedToMe = !empty($ticket['forwarded_to_user_id']) && (int) $ticket['forwarded_to_user_id'] === (int) $user['id'] && empty($ticket['forward_acknowledged_at']);
+$isPermanent = !empty($ticket['is_permanent_assignment']) && !empty($ticket['assignee_user_id']);
+$isPermanentMine = $isPermanent && (int) $ticket['assignee_user_id'] === (int) $user['id'];
 $canUpdate = $can('helpdesk.update') && !$readOnly;
 $canConvert = $isAgent && $can('helpdesk.tasks') && !$readOnly
     && !in_array((string) $ticket['status_code'], ['closed', 'cancelled'], true) && $taskForTicket === null;
@@ -56,6 +58,7 @@ $statusTransitions = array_values(array_filter(
             <?= badge($ticket['status_name'], $ticket['status_color']) ?>
             <span class="badge is-neutral"><span class="prio-dot is-<?= e($ticket['priority_color']) ?>"></span><?= e($ticket['priority_name']) ?></span>
             <?= badge($ticket['type_name'], $ticket['type_color'] ?? 'neutral') ?>
+            <?php if ($isPermanent): ?><span class="badge badge-info" title="Bleibt dauerhaft beim aktuellen Bearbeiter und wird bei einer neuen 2nd-Level-Übernahme nicht weitergeleitet"><?= icon('pin', 'icon icon-xs') ?> Permanent übernommen</span><?php endif; ?>
             <?php if ($isMerged): ?><span class="badge is-neutral"><?= icon('merge', 'icon icon-xs') ?> Zusammengeführt in <a href="/helpdesk/tickets/<?= (int) $ticket['merged_into_ticket_id'] ?>"><?= e($ticket['merged_into_number']) ?></a></span><?php endif; ?>
             <?php if ((int) $ticket['escalation_level'] > 0): ?><span class="badge is-danger">Eskalationsstufe <?= (int) $ticket['escalation_level'] ?></span><?php endif; ?>
             <?php if ((int) $ticket['reopen_count'] > 0): ?><span class="badge is-warning"><?= (int) $ticket['reopen_count'] ?>× wiedereröffnet</span><?php endif; ?>
@@ -103,6 +106,11 @@ $statusTransitions = array_values(array_filter(
             <summary class="btn btn-secondary btn-sm" aria-label="Weitere Aktionen">Weitere … <?= icon('chevron-down', 'icon icon-xs action-menu-caret') ?></summary>
             <div class="action-menu-list is-end" role="menu" aria-label="Weitere Aktionen">
                 <?php if ($isAgent && $can('helpdesk.assign') && !$readOnly && !$closed): ?>
+                    <?php if ($isPermanentMine): ?>
+                        <form method="post" action="/helpdesk/tickets/<?= $id ?>/release-permanent"><?= csrf_field() ?><button type="submit" role="menuitem" class="action-menu-item"><?= icon('pin') ?> Permanente Übernahme aufheben</button></form>
+                    <?php else: ?>
+                        <form method="post" action="/helpdesk/tickets/<?= $id ?>/take-permanent"><?= csrf_field() ?><button type="submit" role="menuitem" class="action-menu-item"><?= icon('pin') ?> Permanent übernehmen</button></form>
+                    <?php endif; ?>
                     <button type="button" role="menuitem" class="action-menu-item" data-dialog-open="forward-dialog"><?= icon('swap') ?> Weiterleiten</button>
                 <?php endif; ?>
                 <?php if (($isFirstLevelSupport ?? false) && $secondLevelSupport !== null && !$readOnly && !$closed): ?>
@@ -342,7 +350,7 @@ $statusTransitions = array_values(array_filter(
         <h2 class="card-title">Zuweisung</h2>
         <dl class="detail-list">
             <dt>Gruppe</dt><dd><?= e($ticket['group_name'] ?? '–') ?></dd>
-            <dt>Bearbeiter</dt><dd><?= $ticket['assignee_name'] ? e($ticket['assignee_name']) : '<span class="text-muted">nicht zugewiesen</span>' ?></dd>
+            <dt>Bearbeiter</dt><dd><?= $ticket['assignee_name'] ? e($ticket['assignee_name']) : '<span class="text-muted">nicht zugewiesen</span>' ?><?php if ($isPermanent): ?> <span class="badge badge-info" title="Bleibt dauerhaft beim aktuellen Bearbeiter und wird bei einer neuen 2nd-Level-Übernahme nicht weitergeleitet"><?= icon('pin', 'icon icon-xs') ?> Permanent</span><?php if (!empty($ticket['permanent_assigned_at'])): ?><div class="text-xs text-muted">Permanent übernommen am <?= fmt_datetime($ticket['permanent_assigned_at']) ?></div><?php endif; ?><?php endif; ?></dd>
             <?php if (!empty($ticket['forwarded_at']) && empty($ticket['forward_acknowledged_at'])): ?>
                 <dt>Weitergeleitet</dt><dd><?= fmt_datetime($ticket['forwarded_at']) ?><?= !empty($ticket['forwarded_by_name']) ? ' von ' . e($ticket['forwarded_by_name']) : '' ?> <span class="badge is-warning">noch nicht übernommen</span><?php if (!empty($ticket['forward_reason'])): ?><div class="text-xs text-muted">Grund: <?= e($ticket['forward_reason']) ?></div><?php endif; ?></dd>
             <?php endif; ?>

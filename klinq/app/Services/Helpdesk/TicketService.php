@@ -669,6 +669,10 @@ final class TicketService
             && (int) ($ticket['assignee_user_id'] ?? 0) !== $actorId
         ) {
             $update['assignee_user_id'] = $actorId;
+            if (!empty($ticket['is_permanent_assignment'])) {
+                $update['is_permanent_assignment'] = 0;
+                $update['permanent_assigned_at'] = null;
+            }
             $update['forwarded_to_user_id'] = null;
             $update['forwarded_by_user_id'] = null;
             $update['forwarded_at'] = null;
@@ -850,6 +854,12 @@ final class TicketService
         }
         $forwardReason = $forward ? $this->normalizeForwardReason($forwardReason) : null;
         $update = ['assignee_user_id' => $this->validUser($assigneeId, 'assignee_user_id'), 'deputy_user_id' => $this->validUser($deputyId, 'deputy_user_id'), 'updated_by' => $this->currentUser->id()];
+        $assigneeChanged = (int) ($ticket['assignee_user_id'] ?? 0) !== (int) ($update['assignee_user_id'] ?? 0);
+        if (($assigneeChanged || $update['assignee_user_id'] === null) && !empty($ticket['is_permanent_assignment'])) {
+            // Wechselt der Bearbeiter oder wird die Zuweisung entfernt, endet eine permanente Übernahme.
+            $update['is_permanent_assignment'] = 0;
+            $update['permanent_assigned_at'] = null;
+        }
         if ($forward) {
             $update['forwarded_to_user_id'] = $update['assignee_user_id'];
             $update['forwarded_by_user_id'] = $this->currentUser->id();
@@ -958,6 +968,129 @@ final class TicketService
         $fresh = $this->assign($id, $userId, $ticket['group_id'] !== null ? (int) $ticket['group_id'] : null, $ticket['deputy_user_id'] !== null ? (int) $ticket['deputy_user_id'] : null, true);
 
         return $forwarded ? $this->acceptForward($fresh) : $fresh;
+    }
+
+    /**
+     * Ticket dauerhaft dem angemeldeten Agenten zuweisen: es bleibt bei ihm und wird bei der
+     * Übernahme eines neuen 2nd Level Supports nicht automatisch weitergeleitet.
+     * @return array<string,mixed>
+     */
+    public function takeOverPermanent(int $id): array
+    {
+        $this->currentUser->require('helpdesk.assign');
+        $userId = $this->currentUser->id();
+        if ($userId === null) {
+            throw new ForbiddenException('Nicht angemeldet.');
+        }
+        $ticket = $this->get($id);
+        $this->assertNotMerged($ticket);
+        if ($this->workflow->isFinal((string) $ticket['status_code'])) {
+            throw ValidationException::single('assignee_user_id', 'Abgeschlossene Tickets können nicht permanent übernommen werden.');
+        }
+
+        $assigneeChanged = (int) ($ticket['assignee_user_id'] ?? 0) !== $userId;
+        $forwarded = $this->isForwardedTo($ticket, $userId);
+        if (!$assigneeChanged && !empty($ticket['is_permanent_assignment']) && !$forwarded) {
+            return $ticket;
+        }
+
+        $now = gmdate('Y-m-d H:i:s');
+        $update = [
+            'assignee_user_id' => $userId,
+            'is_permanent_assignment' => 1,
+            'permanent_assigned_at' => $now,
+            'updated_by' => $userId,
+        ];
+        if ($forwarded) {
+            $update['forward_acknowledged_at'] = $now;
+        } elseif ((int) ($ticket['forwarded_to_user_id'] ?? 0) !== $userId) {
+            $update['forwarded_to_user_id'] = null;
+            $update['forwarded_by_user_id'] = null;
+            $update['forwarded_at'] = null;
+            $update['forward_reason'] = null;
+            $update['forward_acknowledged_at'] = null;
+        }
+        if ($ticket['first_response_at'] === null && (string) $ticket['status_code'] === TicketWorkflowService::NEW) {
+            $open = $this->masterData->statusByCode(TicketWorkflowService::OPEN);
+            if ($open !== null) {
+                $update['status_id'] = (int) $open['id'];
+            }
+        }
+
+        $this->tickets->transaction(function () use ($ticket, $update, $userId, $assigneeChanged, $forwarded): void {
+            $id = (int) $ticket['id'];
+            $this->tickets->update($id, $update);
+            $this->event(
+                $id,
+                'permanent_assigned',
+                'assignee',
+                $assigneeChanged ? ($ticket['assignee_name'] ?? null) : null,
+                $this->userName($userId)
+            );
+            if ($forwarded) {
+                $this->event($id, 'forward_accepted', 'assignee', null, $this->userName($userId));
+            }
+            if (isset($update['status_id'])) {
+                $this->event($id, 'status_changed', 'status', (string) $ticket['status_name'], 'Offen');
+            }
+        });
+
+        $fresh = $this->get($id);
+        $this->audit->log(
+            'take_permanent',
+            'ticket',
+            $id,
+            $fresh['number'],
+            ['assignee' => $ticket['assignee_name'], 'permanent' => !empty($ticket['is_permanent_assignment'])],
+            ['assignee' => $fresh['assignee_name'], 'permanent' => true]
+        );
+        $this->notifications->assigned($fresh, $ticket['assignee_email'] ?? null);
+
+        return $fresh;
+    }
+
+    /**
+     * Hebt die permanente Übernahme eines Tickets wieder auf; der aktuelle Bearbeiter bleibt
+     * eingetragen, das Ticket nimmt aber wieder regulär an der 2nd-Level-Zuweisung teil.
+     * @return array<string,mixed>
+     */
+    public function releasePermanentAssignment(int $id): array
+    {
+        $this->currentUser->require('helpdesk.assign');
+        $userId = $this->currentUser->id();
+        if ($userId === null) {
+            throw new ForbiddenException('Nicht angemeldet.');
+        }
+        $ticket = $this->get($id);
+        $this->assertNotMerged($ticket);
+        if ($this->workflow->isFinal((string) $ticket['status_code'])) {
+            throw ValidationException::single('assignee_user_id', 'Abgeschlossene Tickets können nicht geändert werden.');
+        }
+        if (empty($ticket['is_permanent_assignment'])) {
+            return $ticket;
+        }
+
+        $this->tickets->transaction(function () use ($ticket, $userId): void {
+            $id = (int) $ticket['id'];
+            $this->tickets->update($id, [
+                'is_permanent_assignment' => 0,
+                'permanent_assigned_at' => null,
+                'updated_by' => $userId,
+            ]);
+            $this->event($id, 'permanent_released', 'assignee', $ticket['assignee_name'] ?? null, null);
+        });
+
+        $fresh = $this->get($id);
+        $this->audit->log(
+            'release_permanent',
+            'ticket',
+            $id,
+            $fresh['number'],
+            ['assignee' => $ticket['assignee_name'], 'permanent' => true],
+            ['assignee' => $fresh['assignee_name'], 'permanent' => false]
+        );
+
+        return $fresh;
     }
 
     /**

@@ -167,7 +167,7 @@ $canMerge = $can('helpdesk.merge');
                 }
                 ?>
                 <td><?= e($requesterName !== '' ? $requesterName : '–') ?><?php if ($requesterMeta !== ''): ?><div class="text-xs text-muted"><?= e($requesterMeta) ?></div><?php endif; ?></td>
-                <td><?= $r['assignee_name'] ? e($r['assignee_name']) : '<span class="text-muted">–</span>' ?><?php if ($r['group_name']): ?><div class="text-xs text-muted"><?= e($r['group_name']) ?></div><?php endif; ?></td>
+                <td><?= $r['assignee_name'] ? e($r['assignee_name']) : '<span class="text-muted">–</span>' ?><?php if (!empty($r['is_permanent_assignment']) && !empty($r['assignee_user_id'])): ?> <span class="badge badge-info" title="Permanent übernommen – wird bei einer 2nd-Level-Übernahme nicht weitergeleitet"><?= icon('pin', 'icon icon-xs') ?> Permanent</span><?php endif; ?><?php if ($r['group_name']): ?><div class="text-xs text-muted"><?= e($r['group_name']) ?></div><?php endif; ?></td>
                 <td class="sla-cell">
                     <?php if ($closed): ?>
                         <?= $r['sla_resolution_state'] === 'met' ? badge('Eingehalten', 'success') : ($r['sla_resolution_state'] === 'breached' ? badge('Verletzt', 'danger') : '<span class="text-muted">–</span>') ?>

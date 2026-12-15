@@ -494,6 +494,22 @@ final class TicketController extends HelpdeskBaseController
         return $response ?? $this->respond($request, 'Ticket übernommen.', '/helpdesk/tickets/' . $id);
     }
 
+    public function takeOverPermanent(Request $request): Response
+    {
+        $id = $request->paramInt('id');
+        $response = $this->attempt($request, fn () => $this->service->takeOverPermanent($id), '/helpdesk/tickets/' . $id, false);
+
+        return $response ?? $this->respond($request, 'Ticket permanent übernommen. Es wird bei einer neuen 2nd-Level-Übernahme nicht weitergeleitet.', '/helpdesk/tickets/' . $id);
+    }
+
+    public function releasePermanentAssignment(Request $request): Response
+    {
+        $id = $request->paramInt('id');
+        $response = $this->attempt($request, fn () => $this->service->releasePermanentAssignment($id), '/helpdesk/tickets/' . $id, false);
+
+        return $response ?? $this->respond($request, 'Permanente Übernahme aufgehoben.', '/helpdesk/tickets/' . $id);
+    }
+
     public function merge(Request $request): Response
     {
         $id = $request->paramInt('id');

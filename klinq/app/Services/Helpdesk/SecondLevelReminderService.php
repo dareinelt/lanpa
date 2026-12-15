@@ -101,6 +101,9 @@ final class SecondLevelReminderService
 
         $out = [];
         foreach ($this->tickets->openCreatedBefore($startUtc) as $ticket) {
+            if (!empty($ticket['is_permanent_assignment']) && !empty($ticket['assignee_user_id'])) {
+                continue;
+            }
             if ($this->comments->hasCommentByUserBetween((int) $ticket['id'], $userId, $startUtc, $endUtc)) {
                 continue;
             }
@@ -123,6 +126,9 @@ final class SecondLevelReminderService
 
         $created = 0;
         foreach ($this->tickets->openCreatedBefore($startUtc) as $ticket) {
+            if (!empty($ticket['is_permanent_assignment']) && !empty($ticket['assignee_user_id'])) {
+                continue;
+            }
             if ($this->comments->hasCommentByUserBetween((int) $ticket['id'], $userId, $startUtc, $endUtc)) {
                 continue;
             }

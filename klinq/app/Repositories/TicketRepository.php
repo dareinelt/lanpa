@@ -554,21 +554,23 @@ final class TicketRepository extends BaseRepository
 
     /**
      * Offene Tickets, die nicht innerhalb von [dayStartUtc, dayEndUtc) erstellt wurden (2nd-Level-Übernahme:
-     * alle offenen Tickets, die nicht vom aktuellen Tag stammen, werden dem neuen 2nd Level zugewiesen).
+     * alle offenen Tickets, die nicht vom aktuellen Tag stammen und nicht permanent von einem Agenten
+     * übernommen wurden, werden dem neuen 2nd Level zugewiesen).
      * @return array<int,array<string,mixed>>
      */
     public function openNotCreatedBetween(string $dayStartUtc, string $dayEndUtc, int $limit = 2000): array
     {
-        return $this->fetchAll(self::SELECT . " WHERE t.merged_into_ticket_id IS NULL AND st.category IN ('new','open','pending') AND (t.created_at < :start OR t.created_at >= :end) ORDER BY t.created_at LIMIT {$limit}", ['start' => $dayStartUtc, 'end' => $dayEndUtc]);
+        return $this->fetchAll(self::SELECT . " WHERE t.merged_into_ticket_id IS NULL AND st.category IN ('new','open','pending') AND (t.created_at < :start OR t.created_at >= :end) AND (t.is_permanent_assignment = 0 OR t.assignee_user_id IS NULL) ORDER BY t.created_at LIMIT {$limit}", ['start' => $dayStartUtc, 'end' => $dayEndUtc]);
     }
 
     /**
      * Offene Tickets, die vor $dayStartUtc erstellt wurden (2nd-Level-Erinnerung: alle offenen Tickets,
-     * die nicht vom betreffenden Tag stammen). @return array<int,array<string,mixed>>
+     * die nicht vom betreffenden Tag stammen und nicht permanent von einem Agenten übernommen wurden).
+     * @return array<int,array<string,mixed>>
      */
     public function openCreatedBefore(string $dayStartUtc, int $limit = 2000): array
     {
-        return $this->fetchAll(self::SELECT . " WHERE t.merged_into_ticket_id IS NULL AND st.category IN ('new','open','pending') AND t.created_at < :start ORDER BY t.created_at LIMIT {$limit}", ['start' => $dayStartUtc]);
+        return $this->fetchAll(self::SELECT . " WHERE t.merged_into_ticket_id IS NULL AND st.category IN ('new','open','pending') AND t.created_at < :start AND (t.is_permanent_assignment = 0 OR t.assignee_user_id IS NULL) ORDER BY t.created_at LIMIT {$limit}", ['start' => $dayStartUtc]);
     }
 
     /** Gelöste Tickets, deren Lösung länger als n Tage zurückliegt (automatisches Schließen). @return array<int,array<string,mixed>> */

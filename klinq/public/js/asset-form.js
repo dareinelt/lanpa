@@ -127,28 +127,41 @@
         });
     }
 
-    /* Manuelle Inventarnummer nur zeigen/leeren, wenn nicht durch das Overlay bestätigt */
+    /* Inventarnummern-Overlay und manuelles Eingabefeld bei der Neuanlage */
     function bindInventoryNumberOverlay() {
         const dialog = document.querySelector("[data-inventory-dialog]");
         const manualRow = form.querySelector("[data-manual-invno-row]");
         const manualInput = form.querySelector("[data-manual-invno]");
         const acceptedGroup = form.querySelector("[data-accepted-invno-group]");
         const acceptedDisplay = form.querySelector("[data-accepted-invno-display]");
+        const legacyCheckbox = form.querySelector("[name=is_legacy]");
         if (!dialog || !manualRow || !manualInput) { return; }
         const message = dialog.querySelector("[data-inventory-dialog-message]");
         const yesBtn = dialog.querySelector("[data-inventory-dialog-yes]");
         const noBtn = dialog.querySelector("[data-inventory-dialog-no]");
         let lastPrefix = null;
         let pendingNextNumber = null;
+        let requestSeq = 0;
 
-        function showManual(prefix) {
+        function selectedPrefix() {
+            const opt = selectedTypeOption();
+            return opt ? (opt.getAttribute("data-prefix") || "") : "";
+        }
+
+        function isLegacySelected() {
+            return !!(legacyCheckbox && legacyCheckbox.checked);
+        }
+
+        function showManual(prefix, prefillPrefix) {
             manualRow.hidden = false;
-            if (!manualInput.value || manualInput.value.toUpperCase().indexOf(prefix) !== 0) {
+            if (prefillPrefix && prefix && (!manualInput.value || manualInput.value.toUpperCase().indexOf(prefix) !== 0)) {
                 manualInput.value = prefix;
             }
-            manualInput.focus();
-            const val = manualInput.value;
-            manualInput.setSelectionRange(val.length, val.length);
+            if (prefillPrefix) {
+                manualInput.focus();
+                const val = manualInput.value;
+                manualInput.setSelectionRange(val.length, val.length);
+            }
         }
 
         function hideManual() {
@@ -168,24 +181,62 @@
             acceptedGroup.hidden = false;
         }
 
+        function buildDialogMessage(lastNumber, nextNumber, legacy) {
+            if (lastNumber) {
+                return "Die zuletzt vergebene Inventarnummer für den gewählten Gerätetyp lautet " + lastNumber + ". " + nextNumber + " übernehmen?";
+            }
+            if (legacy) {
+                return "Für den gewählten Gerätetyp wurde im Altbestand noch keine Inventarnummer vergeben. " + nextNumber + " übernehmen?";
+            }
+            return "Für den gewählten Gerätetyp wurde in diesem Jahr noch keine Inventarnummer vergeben. " + nextNumber + " übernehmen?";
+        }
+
+        async function fetchPreview(prefix, legacy) {
+            const url = "/api/assets/last-inventory-number?prefix=" + encodeURIComponent(prefix)
+                + (legacy ? "&legacy=1" : "");
+            try {
+                const data = await AppUI.api(url);
+                return {
+                    lastNumber: data ? data.last_number : null,
+                    nextNumber: data ? data.next_number : null
+                };
+            } catch (e) {
+                return { lastNumber: null, nextNumber: null };
+            }
+        }
+
+        async function refreshAcceptedPreview(prefix) {
+            const seq = ++requestSeq;
+            const legacy = isLegacySelected();
+            const preview = await fetchPreview(prefix, legacy);
+            if (seq !== requestSeq || selectedPrefix() !== prefix) { return; }
+            if (preview.nextNumber) {
+                showAccepted(preview.nextNumber);
+            } else {
+                hideAccepted();
+                showManual(prefix, false);
+            }
+        }
+
         async function handleTypeChange() {
-            const opt = selectedTypeOption();
-            const prefix = opt ? opt.getAttribute("data-prefix") : "";
+            const prefix = selectedPrefix();
+            if (prefix && prefix === lastPrefix) { return; }
+            const seq = ++requestSeq;
             hideManual();
             hideAccepted();
             pendingNextNumber = null;
-            if (!prefix || prefix === lastPrefix) { lastPrefix = prefix || null; return; }
+            if (!prefix) { lastPrefix = null; return; }
             lastPrefix = prefix;
-            let lastNumber = null;
-            let nextNumber = null;
-            try {
-                const data = await AppUI.api("/api/assets/last-inventory-number?prefix=" + encodeURIComponent(prefix));
-                lastNumber = data.last_number;
-                nextNumber = data.next_number;
-            } catch (e) { lastNumber = null; nextNumber = null; }
-            if (!lastNumber || !nextNumber) { return; }
-            pendingNextNumber = nextNumber;
-            message.textContent = "Die zuletzt vergebene Inventarnummer für den gewählten Gerätetyp lautet " + lastNumber + ". " + nextNumber + " übernehmen?";
+            const legacy = isLegacySelected();
+            const preview = await fetchPreview(prefix, legacy);
+            if (seq !== requestSeq || selectedPrefix() !== prefix) { return; }
+            if (!preview.nextNumber) {
+                // Fallback bei Verbindungsfehler: manuelles Feld ohne ungültige Vorbelegung freigeben
+                showManual(prefix, false);
+                return;
+            }
+            pendingNextNumber = preview.nextNumber;
+            message.textContent = buildDialogMessage(preview.lastNumber, preview.nextNumber, legacy);
             dialog.setAttribute("data-inventory-dialog-prefix", prefix);
             AppUI.openDialog(dialog.id);
         }
@@ -197,12 +248,34 @@
         });
         noBtn.addEventListener("click", function () {
             hideAccepted();
-            showManual(dialog.getAttribute("data-inventory-dialog-prefix") || "");
+            showManual(dialog.getAttribute("data-inventory-dialog-prefix") || "", true);
             dialog.close();
         });
         dialog.addEventListener("cancel", function () { hideManual(); hideAccepted(); });
 
         typeField.addEventListener("change", handleTypeChange);
+        if (legacyCheckbox) {
+            legacyCheckbox.addEventListener("change", function () {
+                const prefix = selectedPrefix();
+                if (!prefix) { return; }
+                if (acceptedGroup && !acceptedGroup.hidden) {
+                    refreshAcceptedPreview(prefix);
+                }
+            });
+        }
+
+        // Vorbelegter Assettyp (z. B. „Speichern & weiteres anlegen“ oder nach Validierungsfehler)
+        const initialPrefix = selectedPrefix();
+        if (initialPrefix) {
+            if (!manualRow.hidden) {
+                lastPrefix = initialPrefix;
+            } else if (form.querySelector(".form-error")) {
+                lastPrefix = initialPrefix;
+                refreshAcceptedPreview(initialPrefix);
+            } else {
+                handleTypeChange();
+            }
+        }
     }
 
     /* Bei der Bearbeitung ist der Grund Pflicht, sobald sich die Inventarnummer ändert */

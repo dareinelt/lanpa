@@ -17,7 +17,8 @@ Regeln:
 
 - Die Vergabe läuft transaktional über `inventory_sequences` (`SELECT … FOR UPDATE`), sodass parallel angelegte Assets niemals dieselbe Nummer erhalten.
 - Wurden Nummern manuell oder per Import vergeben, springt die Sequenz automatisch hinter die höchste vorhandene Nummer (`InventoryNumberService::next`).
-- Manuelle Nummern sind nur bei „Altbestand nachinventarisieren“ möglich. Sie müssen dem Format `PRÄFIXJJNNN` entsprechen und mit dem Präfix des gewählten Assettyps beginnen (`assets.inventory_number` ist UNIQUE).
+- Beim Anlegen eines Assets fragt ein Dialog nach Auswahl des Assettyps (auch bei der ersten Nummer eines Typs bzw. Jahres, Vorschau über `GET /api/assets/last-inventory-number`), ob die nächste freie Inventarnummer übernommen werden soll. Mit **Ja** wird sie als schreibgeschützte Vorschau angezeigt und serverseitig vergeben; mit **Nein** öffnet sich das Eingabefeld für eine manuelle Nummer.
+- Manuelle Nummern müssen dem Format `PRÄFIXJJNNN` entsprechen und mit dem Präfix des gewählten Assettyps beginnen (`assets.inventory_number` ist UNIQUE). Für Altbestände ohne bekanntes Anschaffungsjahr steht zusätzlich „Altbestand nachinventarisieren“ (Jahrescode `88`) zur Verfügung.
 - Der Assettyp ist nach dem Anlegen unveränderlich, weil er das Präfix bestimmt.
 - **Bearbeiten**: Die Inventarnummer lässt sich im Bearbeiten-Formular ändern. Voraussetzung sind die Berechtigung `assets.manage`, ein **Grund** (`inventory_number_reason`, Pflichtfeld) sowie eine freie Nummer mit passendem Präfix und gültigem Format. Die Änderung erzeugt einen Historieneintrag `inventory_number_changed` mit altem/neuem Wert und dem Grund (`asset_history.note`); das Audit-Log protokolliert zusätzlich den Grund. Die laufende Nummer der Sequenz bleibt unberührt – höhere Nummern werden bei der nächsten Vergabe automatisch übersprungen.
 

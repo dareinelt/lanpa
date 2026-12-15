@@ -217,16 +217,17 @@ final class AssetController extends BaseController
         ], $rows)]);
     }
 
-    /** Zeigt die zuletzt vergebene Inventarnummer für ein Präfix, ohne die Sequenz zu verändern. */
+    /** Zeigt die zuletzt vergebene und nächste freie Inventarnummer für ein Präfix, ohne die Sequenz zu verändern. */
     public function lastInventoryNumber(Request $request): Response
     {
         $prefix = trim($request->queryString('prefix'));
+        $legacy = filter_var($request->queryString('legacy'), FILTER_VALIDATE_BOOL);
         $last = null;
         $next = null;
         if ($prefix !== '') {
             try {
-                $last = $this->numbers->last($prefix);
-                $next = $this->numbers->peekNext($prefix);
+                $last = $this->numbers->last($prefix, $legacy);
+                $next = $this->numbers->peekNext($prefix, $legacy);
             } catch (\InvalidArgumentException $e) {
                 $last = null;
                 $next = null;

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use App\Controllers\AssetController;
+use App\Core\Request;
 use App\Exceptions\ConflictException;
 use App\Exceptions\ForbiddenException;
 use App\Exceptions\ValidationException;
@@ -89,6 +91,27 @@ final class AssetServiceIntegrationTest extends DatabaseTestCase
         $this->assertSame('PC26002', $numbers->peekNext('PC'));
         $this->assertSame('PC26002', $numbers->next('PC'));
         $this->assertSame('PC26003', $numbers->peekNext('PC'));
+    }
+
+    public function testLastInventoryNumberEndpointReturnsPreviewForNewPrefixAndLegacy(): void
+    {
+        $controller = $this->c->get(AssetController::class);
+        $yy = (new \DateTimeImmutable())->format('y');
+
+        // Neues Präfix ohne bisherige Assets (z. B. Bildschirm, Drucker, Scanner): last_number=null, next_number=…001
+        $resp = $controller->lastInventoryNumber(new Request(['REQUEST_METHOD' => 'GET'], ['prefix' => 'DR'], [], []));
+        $this->assertSame(['last_number' => null, 'next_number' => 'DR' . $yy . '001'], json_decode($resp->content(), true));
+
+        // Altbestand-Vorschau (Jahrescode 88) über optionales Query-Flag legacy=1
+        $legacyResp = $controller->lastInventoryNumber(new Request(['REQUEST_METHOD' => 'GET'], ['prefix' => 'DR', 'legacy' => '1'], [], []));
+        $this->assertSame(['last_number' => null, 'next_number' => 'DR88001'], json_decode($legacyResp->content(), true));
+
+        $this->c->get(InventoryNumberService::class)->next('DR', true);
+        $afterLegacy = $controller->lastInventoryNumber(new Request(['REQUEST_METHOD' => 'GET'], ['prefix' => 'DR', 'legacy' => '1'], [], []));
+        $this->assertSame(['last_number' => 'DR88001', 'next_number' => 'DR88002'], json_decode($afterLegacy->content(), true));
+
+        $stillNormal = $controller->lastInventoryNumber(new Request(['REQUEST_METHOD' => 'GET'], ['prefix' => 'DR'], [], []));
+        $this->assertSame(['last_number' => null, 'next_number' => 'DR' . $yy . '001'], json_decode($stillNormal->content(), true));
     }
 
     public function testCreateAssignsNumberWritesHistoryAndDerivesStatus(): void

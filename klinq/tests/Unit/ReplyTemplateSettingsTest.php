@@ -123,4 +123,27 @@ final class ReplyTemplateSettingsTest extends TestCase
             )
         );
     }
+
+    public function testRawHtmlPlaceholderPreservesSafeMarkupWithoutDoubleReplacingPlainValues(): void
+    {
+        $img = '<img src="data:image/png;base64,AAAA" alt="Screenshot" style="max-width:100%">';
+        $html = ReplyTemplateSettingsService::render(
+            "Hallo {name},\nBetreff: {betreff}\nLösung: {loesung}",
+            ['{name}' => '<b>Max</b>', '{betreff}' => 'Literal {loesung} im Betreff'],
+            ['{loesung}' => 'Treiber neu installiert.<br>' . $img]
+        );
+
+        $this->assertSame(
+            '<p>Hallo &lt;b&gt;Max&lt;/b&gt;,<br>Betreff: Literal {loesung} im Betreff<br>Lösung: Treiber neu installiert.<br>' . $img . '</p>',
+            $html
+        );
+    }
+
+    public function testEmptyRawHtmlPlaceholderRemovesSurroundingSpace(): void
+    {
+        $this->assertSame(
+            '<p>Ticket geschlossen.</p>',
+            ReplyTemplateSettingsService::render('Ticket {loesung} geschlossen.', [], ['{loesung}' => ''])
+        );
+    }
 }

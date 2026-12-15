@@ -89,13 +89,60 @@ final class TicketCloseNotificationIntegrationTest extends DatabaseTestCase
 
         $message = $this->stubMessage();
         $this->assertStringContains('Ihr Ticket wurde geschlossen.', $message);
+        $this->assertStringContains('BIOS zurückgesetzt, Gerät startet wieder.', $message, 'Auch ohne Vorlage wird die Lösung mitgesendet.');
     }
 
     public function testClosingWithoutTemplateKeepsGenericMail(): void
     {
         $this->closedTicket(true, 'Standardverhalten');
 
-        $this->assertStringContains('Ihr Ticket wurde geschlossen.', $this->stubMessage());
+        $message = $this->stubMessage();
+        $this->assertStringContains('Ihr Ticket wurde geschlossen.', $message);
+        $this->assertStringContains('BIOS zurückgesetzt, Gerät startet wieder.', $message);
+    }
+
+    public function testClosingAlwaysAppendsResolutionWhenTemplateOmitsPlaceholder(): void
+    {
+        $this->templates()->save(['close_text' => "Guten Tag {name},\n\nIhr Ticket {ticketnummer} wurde geschlossen."]);
+        $this->closedTicket(true, 'Erledigt');
+
+        $message = $this->stubMessage();
+        $this->assertStringContains('Guten Tag Max Melder', $message);
+        $this->assertStringContains('<strong>Lösung:</strong><br>BIOS zurückgesetzt, Gerät startet wieder.', $message);
+    }
+
+    public function testClosingEmbedsResolutionScreenshotsAndGraphicsAsInlineCidParts(): void
+    {
+        $png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+        $gif = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        $this->templates()->save(['close_text' => self::TEMPLATE]);
+
+        $ticket = $this->createTicket();
+        $id = (int) $ticket['id'];
+        $this->service()->changeStatus($id, 'in_progress');
+        $this->service()->changeStatus(
+            $id,
+            'closed',
+            null,
+            "Anleitung:\n![Screenshot](data:image/png;base64,{$png})\n![Grafik](data:image/gif;base64,{$gif})",
+            'Behoben',
+            null,
+            false,
+            null,
+            true
+        );
+
+        $raw = (string) file_get_contents((string) self::$stubLog);
+        $this->assertStringContains('Content-Type: multipart/related; type="text/html";', $raw);
+        $this->assertStringContains('Content-Type: image/png; name="grafik-1.png"', $raw);
+        $this->assertStringContains('Content-Disposition: inline; filename="grafik-1.png"', $raw);
+        $this->assertStringContains('Content-Type: image/gif; name="grafik-2.gif"', $raw);
+        $this->assertStringContains('Content-Disposition: inline; filename="grafik-2.gif"', $raw);
+
+        $decoded = $this->stubMessage();
+        $this->assertStringContains('Anleitung:', $decoded);
+        $this->assertStringContains('src="cid:klinq-img-1-', $decoded);
+        $this->assertStringContains('src="cid:klinq-img-2-', $decoded);
     }
 
     public function testClosingWithErrorOriginPersistsValueAndFillsPlaceholder(): void

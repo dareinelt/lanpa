@@ -574,7 +574,7 @@ $statusTransitions = array_values(array_filter(
                 <label for="st-resolution">Lösung <span class="text-muted">(Pflicht beim Schließen)</span></label>
                 <textarea id="st-resolution" name="resolution" rows="4" maxlength="2000000" data-required-when-visible data-hd-field="ticket_resolution" data-hd-media-images data-hd-media-preview="#st-resolution-preview"><?= e($ticket['resolution'] ?? '') ?></textarea>
                 <div class="hd-media-preview" id="st-resolution-preview" hidden></div>
-                <p class="form-hint">Screenshots lassen sich mit STRG+V direkt aus der Zwischenablage einfügen.</p>
+                <p class="form-hint">Wird in der Benachrichtigungsmail an den Melder mitgesendet. Screenshots und andere Grafiken lassen sich mit STRG+V oder per Drag &amp; Drop einfügen.</p>
             </div>
             <div class="form-group" data-show-for="cancelled,closed">
                 <label for="st-reason">Grund <span class="text-muted">(beim Stornieren Pflicht, beim Schließen optional)</span></label>
@@ -594,13 +594,13 @@ $statusTransitions = array_values(array_filter(
             <?php endif; ?>
             <div class="form-group" data-show-for="closed">
                 <label class="checkbox-row"><input type="checkbox" name="notify_requester" value="1" checked data-hd-notify-requester> Melder über die Schließung informieren</label>
-                <p class="form-hint">Sendet die Schließungsbenachrichtigung aus den Help-Desk-Einstellungen (Reiter „Vorlageneinstellungen“) mit dem Grund an den Melder. Ohne Häkchen erhält der Melder keine E-Mail.</p>
+                <p class="form-hint">Sendet die Schließungsbenachrichtigung aus den Help-Desk-Einstellungen (Reiter „Vorlageneinstellungen“) immer samt Lösung (inkl. eingefügter Grafiken) an den Melder. Ohne Häkchen erhält der Melder keine E-Mail.</p>
             </div>
-            <div class="form-group">
+            <div class="form-group" data-hide-for="resolved,closed">
                 <label for="st-note">Kommentar an den Melder <span class="text-muted">(optional)</span></label>
                 <textarea id="st-note" name="note" rows="3" maxlength="2000000" data-hd-field="ticket_comment" data-hd-media-images data-hd-media-preview="#st-note-preview"></textarea>
                 <div class="hd-media-preview" id="st-note-preview" hidden></div>
-                <p class="form-hint">Screenshots lassen sich mit STRG+V direkt aus der Zwischenablage einfügen.</p>
+                <p class="form-hint">Screenshots und andere Grafiken lassen sich mit STRG+V oder per Drag &amp; Drop einfügen.</p>
             </div>
         </div>
         <div class="dialog-footer"><button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button><button type="submit" class="btn btn-primary">Status setzen</button></div>

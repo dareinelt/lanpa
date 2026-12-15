@@ -107,29 +107,40 @@ final class TicketNotificationService
     {
         $key = 'status_' . $toCode . '_' . (int) ($ticket['version'] ?? 0);
         $notifyRequester = $this->notificationSettings->enabled($toCode);
+        $baseUrl = rtrim((string) $this->config->get('app.url', ''), '/');
+        $companyName = (string) $this->config->get('app.company_name', '');
+        $resolutionHtml = self::resolutionHtml($ticket);
         // Umwandlung in eine Aufgabe: eigener Text aus den Vorlageneinstellungen, darunter die
         // Zeilen Ticket/Betreff/Status/Priorität. Er ersetzt Schließungstext und Statusmeldung.
         if ($notifyRequester && $toCode === TicketWorkflowService::CLOSED && $context === self::CONTEXT_TASK_CONVERSION) {
             $template = $this->replyTemplates->taskText();
             foreach ($this->requesterNames($ticket) as $email => $name) {
-                $html = ReplyTemplateSettingsService::render($template, $this->closeValues($ticket, $name)) . $this->details($ticket);
+                $html = ReplyTemplateSettingsService::render(
+                    $template,
+                    self::closeValues($ticket, $name, $baseUrl, $companyName),
+                    ['{loesung}' => $resolutionHtml]
+                ) . self::details($ticket);
                 $this->sendTo($ticket, $key, [$email], 'Ticket in eine Aufgabe umgewandelt', $html);
             }
 
             return;
         }
         // Schließung: Vorlage aus den Vorlageneinstellungen (mit Schließungsgrund und Lösung)
-        // ersetzt die allgemeine Statusmeldung. Ohne hinterlegten Text bleibt es bei dieser.
+        // ersetzt die allgemeine Statusmeldung. Die Lösung (inkl. Screenshots und anderer Grafiken)
+        // wird immer mitgesendet – an der Stelle von {loesung} oder sonst unterhalb des Textes.
         if ($notifyRequester && $toCode === TicketWorkflowService::CLOSED) {
             $template = $this->replyTemplates->closeText();
             if ($template !== '') {
                 foreach ($this->requesterNames($ticket) as $email => $name) {
-                    $html = ReplyTemplateSettingsService::render($template, $this->closeValues($ticket, $name));
+                    $html = self::renderCloseNotification($ticket, $name, $template, $baseUrl, $companyName);
                     $this->sendTo($ticket, $key, [$email], 'Ticket geschlossen', $html);
                 }
 
                 return;
             }
+            $this->sendTo($ticket, $key, $this->requesterRecipients($ticket), 'Ticket ' . self::statusLabel($toCode), self::renderCloseNotification($ticket, '', '', $baseUrl, $companyName));
+
+            return;
         }
         $isPause = ($ticket['status_category'] ?? '') === 'pending';
         $message = match (true) {
@@ -141,8 +152,8 @@ final class TicketNotificationService
             default => 'Der Status Ihres Tickets hat sich geändert.',
         };
         $extra = '';
-        if ($toCode === TicketWorkflowService::RESOLVED && !empty($ticket['resolution'])) {
-            $extra = '<p><strong>Lösung:</strong><br>' . nl2br(self::e(RichText::toPlain((string) $ticket['resolution']))) . '</p>';
+        if ($toCode === TicketWorkflowService::RESOLVED && $resolutionHtml !== '') {
+            $extra = self::resolutionBlock($resolutionHtml);
         }
         $label = $isPause && !in_array($toCode, TicketWorkflowService::PAUSES, true)
             ? 'pausiert: ' . (string) ($ticket['status_name'] ?? '')
@@ -230,15 +241,40 @@ final class TicketNotificationService
     }
 
     /**
+     * Erzeugt das HTML einer Schließungsbenachrichtigung an einen Melder.
+     * Der Inhalt des Feldes „Lösung“ (inkl. Screenshots und anderer Grafiken) wird immer
+     * mitgesendet – an der Stelle von `{loesung}` oder sonst unterhalb des Textes.
+     *
+     * @param array<string,mixed> $ticket
+     */
+    public static function renderCloseNotification(array $ticket, string $name, string $template, string $baseUrl = '', string $companyName = ''): string
+    {
+        $resolutionHtml = self::resolutionHtml($ticket);
+        if (trim($template) !== '') {
+            $html = ReplyTemplateSettingsService::render(
+                $template,
+                self::closeValues($ticket, $name, rtrim($baseUrl, '/'), $companyName),
+                ['{loesung}' => $resolutionHtml]
+            );
+            if ($resolutionHtml !== '' && !str_contains($template, '{loesung}')) {
+                $html .= self::resolutionBlock($resolutionHtml);
+            }
+
+            return $html;
+        }
+
+        return self::intro($ticket, 'Ihr Ticket wurde geschlossen.')
+            . ($resolutionHtml !== '' ? self::resolutionBlock($resolutionHtml) : '');
+    }
+
+    /**
      * Platzhalterwerte der Schließungsbenachrichtigung für einen Empfänger.
      *
      * @param array<string,mixed> $ticket
      * @return array<string,string>
      */
-    private function closeValues(array $ticket, string $name): array
+    private static function closeValues(array $ticket, string $name, string $baseUrl, string $companyName): array
     {
-        $base = rtrim((string) $this->config->get('app.url', ''), '/');
-
         return [
             '{anrede}' => 'Guten Tag',
             '{name}' => $name,
@@ -248,10 +284,25 @@ final class TicketNotificationService
             '{geschlossen_am}' => (string) (ReportService::datetime((string) ($ticket['closed_at'] ?? '')) ?? ''),
             '{schliessungsgrund}' => trim((string) ($ticket['close_reason'] ?? '')),
             '{fehlerursprung}' => trim((string) ($ticket['error_origin'] ?? '')),
-            '{loesung}' => trim(RichText::toPlain((string) ($ticket['resolution'] ?? ''))),
-            '{link}' => $base . '/portal/tickets/' . (int) ($ticket['id'] ?? 0),
-            '{firma}' => (string) $this->config->get('app.company_name', ''),
+            '{link}' => $baseUrl . '/portal/tickets/' . (int) ($ticket['id'] ?? 0),
+            '{firma}' => $companyName,
         ];
+    }
+
+    /**
+     * Aufbereitetes E-Mail-HTML des Lösungsfeldes (inkl. Screenshots und anderer Grafiken).
+     *
+     * @param array<string,mixed> $ticket
+     */
+    private static function resolutionHtml(array $ticket): string
+    {
+        return RichText::toEmailHtml((string) ($ticket['resolution'] ?? ''));
+    }
+
+    /** Absatz für die Lösung, wenn kein eigener `{loesung}`-Platzhalter im Text steht. */
+    private static function resolutionBlock(string $resolutionHtml): string
+    {
+        return '<p><strong>Lösung:</strong><br>' . $resolutionHtml . '</p>';
     }
 
     /** Bearbeiter, sonst Gruppe; optional immer die Gruppe. @param array<string,mixed> $ticket @return array<int,string> */
@@ -379,9 +430,9 @@ final class TicketNotificationService
     }
 
     /** @param array<string,mixed> $ticket */
-    private function intro(array $ticket, string $message): string
+    private static function intro(array $ticket, string $message): string
     {
-        return '<p>' . self::e($message) . '</p>' . $this->details($ticket);
+        return '<p>' . self::e($message) . '</p>' . self::details($ticket);
     }
 
     /**
@@ -389,7 +440,7 @@ final class TicketNotificationService
      *
      * @param array<string,mixed> $ticket
      */
-    private function details(array $ticket): string
+    private static function details(array $ticket): string
     {
         return '<table cellpadding="4" style="border-collapse:collapse">'
             . '<tr><td><strong>Ticket</strong></td><td>' . self::e((string) $ticket['number']) . '</td></tr>'

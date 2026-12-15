@@ -107,4 +107,26 @@ final class RichTextTest extends TestCase
     {
         $this->assertSame('Kein Bild: data:image/png;base64,AAAA', RichText::toHtml('Kein Bild: data:image/png;base64,AAAA'));
     }
+
+    public function testToEmailHtmlEmbedsImagesWithInlineStyleAndEscapesText(): void
+    {
+        $png = str_repeat('A', 24);
+        $jpg = str_repeat('B', 24);
+        $html = RichText::toEmailHtml("<b>Fix</b>\n![Screenshot](data:image/png;base64,{$png})\n![Grafik](data:image/jpg;base64,{$jpg})");
+
+        $this->assertStringContains('&lt;b&gt;Fix&lt;/b&gt;<br>', $html);
+        $this->assertStringContains('<img src="data:image/png;base64,' . $png . '" alt="Screenshot" style="max-width:100%;height:auto;display:block;margin:8px 0">', $html);
+        $this->assertStringContains('<img src="data:image/jpeg;base64,' . $jpg . '" alt="Grafik" style="max-width:100%;height:auto;display:block;margin:8px 0">', $html);
+        $this->assertFalse(str_contains($html, 'loading="lazy"'));
+        $this->assertSame('', RichText::toEmailHtml("  \r\n\t "));
+    }
+
+    public function testToEmailHtmlRejectsSvgAndExternalImageTags(): void
+    {
+        $svg = base64_encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+        $html = RichText::toEmailHtml('![x](data:image/svg+xml;base64,' . $svg . ') <img src="https://evil.test/x.png">');
+
+        $this->assertFalse(str_contains($html, '<img '));
+        $this->assertStringContains('&lt;img src=&quot;https://evil.test/x.png&quot;&gt;', $html);
+    }
 }

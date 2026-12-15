@@ -400,8 +400,12 @@ final class TicketController extends HelpdeskBaseController
         // Beim Schließen entscheidet der Agent, ob der Melder eine Benachrichtigung erhält;
         // alle anderen Übergänge benachrichtigen wie bisher.
         $notify = $to !== TicketWorkflowService::CLOSED || $request->bool('notify_requester');
-        $response = $this->attempt($request, function () use ($request, $id, $to, $notify): void {
-            $this->service->changeStatus($id, $to, $request->stringOrNull('note'), $request->stringOrNull('resolution'), $request->stringOrNull('reason'), $request->int('version'), false, $request->stringOrNull('pause_until'), $notify, $request->stringOrNull('error_origin'));
+        // Beim Lösen und Schließen sind Lösung und Melder-Kommentar zu einem Feld („Lösung“) vereint.
+        $note = in_array($to, [TicketWorkflowService::RESOLVED, TicketWorkflowService::CLOSED], true)
+            ? null
+            : $request->stringOrNull('note');
+        $response = $this->attempt($request, function () use ($request, $id, $to, $notify, $note): void {
+            $this->service->changeStatus($id, $to, $note, $request->stringOrNull('resolution'), $request->stringOrNull('reason'), $request->int('version'), false, $request->stringOrNull('pause_until'), $notify, $request->stringOrNull('error_origin'));
         }, '/helpdesk/tickets/' . $id . '#status', false);
 
         return $response ?? $this->respond($request, 'Status geändert.', '/helpdesk/tickets/' . $id);

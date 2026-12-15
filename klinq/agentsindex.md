@@ -215,14 +215,17 @@ Jedes Modul folgt demselben Schnitt: **Routendatei → Controller → Service �
   `UserRepository::taskSort()`/`rememberTaskSort()` auf, gegen `TaskRepository::SORTABLE` geprüft; ohne Wahl
   gilt ebenfalls `updated_at`/`desc`.
 - **Bilder in Beschreibung, Kommentaren und im Abschlussdialog** liegen als base64-Data-URI im Text
-  (Markdown `![Bild](data:…)`, eingefügt per `STRG+V` durch `public/js/helpdesk-media.js`; im Feld als Marke
-  `[Bild n]` mit Vorschau, beim Absenden aufgelöst), gerendert über `App\Support\RichText`;
-  Dateianhänge laufen weiter über `DocumentService` (`documents`, `entity_type = ticket`).
-  Die Felder des Statusdialogs (`#st-resolution`, `#st-note`) tragen dieselben Attribute; `tickets.resolution`
-  ist deshalb `MEDIUMTEXT` (Migration 036). Grenze: `TicketService::MAX_TEXT_CHARS`. Bilddateien unter den
-  Anhängen (MIME-Typ `image/…`) öffnen sich per Klick im Overlay (`public/js/ui.js`, Link-Attribut
-  `data-image-overlay` samt `data-image-title`) – im Ticket, an Kommentaren, in der Aufgabe, im Wissensartikel
-  und in den Portalansichten; ohne JavaScript bleibt der Link der normale Aufruf der Datei.
+  (Markdown `![Bild](data:…)`, eingefügt per `STRG+V` oder Drag & Drop durch `public/js/helpdesk-media.js`; im Feld
+  als Marke `[Bild n]` mit Vorschau, beim Absenden aufgelöst), gerendert über `App\Support\RichText` (`toHtml()`
+  für Webansichten, `toEmailHtml()` für Benachrichtigungsmails); Dateianhänge laufen weiter über `DocumentService`
+  (`documents`, `entity_type = ticket`).
+  Im Statusdialog (`#status-dialog`) wird `#st-note` für `resolved` und `closed` über `data-hide-for="resolved,closed"`
+  ausgeblendet und serverseitig ignoriert (`TicketController::status()`); **Lösung** (`#st-resolution`) ist dort das
+  einzige Eingabefeld und steht in `tickets.resolution` (`MEDIUMTEXT`, Migration 036). Grenze:
+  `TicketService::MAX_TEXT_CHARS`. Bilddateien unter den Anhängen (MIME-Typ `image/…`) öffnen sich per Klick im
+  Overlay (`public/js/ui.js`, Link-Attribut `data-image-overlay` samt `data-image-title`) – im Ticket, an
+  Kommentaren, in der Aufgabe, im Wissensartikel und in den Portalansichten; ohne JavaScript bleibt der Link der
+  normale Aufruf der Datei.
 - **Ticketnummern** folgen `HELPDESK_TICKET_PREFIX-JJJJ-NNNNNN`, vergeben über `ticket_sequences` analog zu
   den Inventarnummern (`TicketNumberService`).
 - **Weiterleiten von Tickets**: `POST /helpdesk/tickets/{id}/forward` (`helpdesk.assign`) setzt den Bearbeiter neu
@@ -302,12 +305,16 @@ Jedes Modul folgt demselben Schnitt: **Routendatei → Controller → Service �
   `helpdesk.reply_template.footer_text` gepflegten Text an (Startwert `HELPDESK_REPLY_TEMPLATE_FOOTER`,
   Platzhalter `{firma}`, Standardtext `ReplyTemplateSettingsService::DEFAULT_FOOTER_TEXT`, leer = kein
   Hinweis). Die von Agenten verfasste E-Mail (`TicketMailService`) nutzt den Rahmen nicht.
-- **Schließungs-E-Mail**: `TicketNotificationService::statusChanged()` ersetzt beim Zielstatus `closed` den
-  Ereignistext durch den unter `helpdesk.reply_template.close_text` gepflegten Text (Startwert
-  `HELPDESK_REPLY_TEMPLATE_CLOSE`, Platzhalter `{anrede}`/`{name}`/`{ticketnummer}`/`{betreff}`/`{datum}`/
-  `{geschlossen_am}`/`{schliessungsgrund}`/`{loesung}`/`{link}`/`{firma}`), sofern ein Text hinterlegt ist –
-  je Meldeadresse eine personalisierte Nachricht über `sendTo()` (Ereignis `status_closed_{version}`). Ob
-  überhaupt gesendet wird, entscheidet die Checkbox `notify_requester` im Statusdialog (Standard: an) über
+- **Schließungs-E-Mail**: `TicketNotificationService::statusChanged()` (bzw. `renderCloseNotification()`) ersetzt
+  beim Zielstatus `closed` den Ereignistext durch den unter `helpdesk.reply_template.close_text` gepflegten Text
+  (Startwert `HELPDESK_REPLY_TEMPLATE_CLOSE`, Platzhalter `{anrede}`/`{name}`/`{ticketnummer}`/`{betreff}`/`{datum}`/
+  `{geschlossen_am}`/`{schliessungsgrund}`/`{fehlerursprung}`/`{loesung}`/`{link}`/`{firma}`), sofern ein Text
+  hinterlegt ist – je Meldeadresse eine personalisierte Nachricht über `sendTo()` (Ereignis
+  `status_closed_{version}`). Der Inhalt des Felds **Lösung** wird dabei **immer** mitgesendet (an der Position
+  von `{loesung}`, oder automatisch angehängt, wenn `{loesung}` in der Vorlage fehlt bzw. die allgemeine Statusmail
+  greift) – inklusive eingebetteter Screenshots und Grafiken über `RichText::toEmailHtml()`, die `SmtpTransport`
+  und `docker/mail/server.py` als `multipart/related`-Inline-Teile (`cid:`) versenden. Ob überhaupt gesendet wird,
+  entscheidet die Checkbox `notify_requester` im Statusdialog (Standard: an) über
   `TicketService::changeStatus(..., notify: …)`; der Scheduler-Auto-Close versendet immer. Schließt ein Agent
   direkt aus „In Bearbeitung“, wird der Lösungstext zusätzlich in `tickets.resolution` gespeichert, damit
   `{loesung}` gefüllt ist.

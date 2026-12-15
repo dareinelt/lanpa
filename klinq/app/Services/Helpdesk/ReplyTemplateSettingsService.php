@@ -87,7 +87,7 @@ final class ReplyTemplateSettingsService
         '{geschlossen_am}' => 'Zeitpunkt der Schließung',
         '{schliessungsgrund}' => 'Schließungsgrund aus dem Statusdialog',
         '{fehlerursprung}' => 'Fehlerursprung aus dem Schließen-Dialog',
-        '{loesung}' => 'Lösung aus dem Ticket',
+        '{loesung}' => 'Lösung aus dem Ticket (inkl. Grafiken; wird auch ohne Platzhalter angehängt)',
         '{link}' => 'Link zum Ticket im Self-Service-Portal',
         '{firma}' => 'Firmenname aus der Konfiguration',
     ];
@@ -224,11 +224,14 @@ final class ReplyTemplateSettingsService
      * Setzt die Platzhalter in einen Vorlagentext ein und wandelt das Ergebnis in HTML um.
      *
      * Der Text selbst wird maskiert (siehe toHtml), die eingesetzten Werte ebenfalls – aus der
-     * Administration oder aus Stammdaten kann also kein HTML in die Mail gelangen.
+     * Administration oder aus Stammdaten kann also kein HTML in die Mail gelangen. Bereits
+     * abgesichertes HTML (etwa die Lösung aus RichText::toEmailHtml()) wird getrennt über
+     * `$rawHtmlValues` übergeben.
      *
-     * @param array<string,string> $values Platzhalter inklusive Klammern → Wert
+     * @param array<string,string> $values Platzhalter inklusive Klammern → Klartext-Wert
+     * @param array<string,string> $rawHtmlValues Platzhalter inklusive Klammern → bereits abgesichertes HTML
      */
-    public static function render(string $template, array $values): string
+    public static function render(string $template, array $values, array $rawHtmlValues = []): string
     {
         $replace = [];
         foreach ($values as $placeholder => $value) {
@@ -239,6 +242,14 @@ final class ReplyTemplateSettingsService
                 $template = str_replace($placeholder, '', $template);
             }
             $replace[$placeholder] = self::escape($value);
+        }
+        foreach ($rawHtmlValues as $placeholder => $htmlValue) {
+            $htmlValue = (string) $htmlValue;
+            if ($htmlValue === '') {
+                $template = str_replace([$placeholder . ' ', ' ' . $placeholder], '', $template);
+                $template = str_replace($placeholder, '', $template);
+            }
+            $replace[$placeholder] = $htmlValue;
         }
 
         return strtr(self::toHtml($template), $replace);

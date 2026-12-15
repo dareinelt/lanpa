@@ -52,15 +52,30 @@ final class RichText
         // Zitierter E-Mail-Verlauf hinter der Markierungszeile erscheint als aufklappbarer Block
         [$main, $history] = MailHistory::splitText((string) ($text ?? ''));
         if ($history === null) {
-            return self::render($main);
+            return self::render($main, false);
         }
 
-        return self::render($main)
+        return self::render($main, false)
             . '<details class="' . MailHistory::CSS_CLASS . '"><summary>' . htmlspecialchars(MailHistory::LABEL, ENT_QUOTES, 'UTF-8') . '</summary>'
-            . '<div class="' . MailHistory::CSS_CLASS . '-body">' . self::render($history) . '</div></details>';
+            . '<div class="' . MailHistory::CSS_CLASS . '-body">' . self::render($history, false) . '</div></details>';
     }
 
-    private static function render(string $text): string
+    /**
+     * Freitext als E-Mail-HTML: maskiert, mit `<br>`-Zeilenumbrüchen und eingebetteten
+     * Rastergrafiken (`<img>` mit Inline-Stil). Der Mailtransport wandelt `data:image/…`-URIs
+     * beim Versand in `cid:`-MIME-Teile (`multipart/related`) um.
+     */
+    public static function toEmailHtml(?string $text): string
+    {
+        $trimmed = trim((string) ($text ?? ''));
+        if ($trimmed === '') {
+            return '';
+        }
+
+        return self::render($trimmed, true);
+    }
+
+    private static function render(string $text, bool $forEmail): string
     {
         $text = self::normalizeNewlines($text);
 
@@ -70,8 +85,8 @@ final class RichText
         if (preg_match(self::IMAGE_HINT, $text) === 1) {
             $text = (string) preg_replace_callback(
                 self::IMAGE_PATTERN,
-                static function (array $match) use (&$images): string {
-                    $images[] = self::imageTag($match);
+                static function (array $match) use (&$images, $forEmail): string {
+                    $images[] = self::imageTag($match, $forEmail);
 
                     return "\x02" . (count($images) - 1) . "\x03";
                 },
@@ -79,7 +94,8 @@ final class RichText
             );
         }
 
-        $html = nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        $escaped = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $html = $forEmail ? nl2br($escaped, false) : nl2br($escaped);
         if ($images === []) {
             return $html;
         }
@@ -91,7 +107,7 @@ final class RichText
         );
     }
 
-    /** Freitext ohne eingebettete Bilder (für E-Mail-Texte, Protokolle, Zusammenfassungen). */
+    /** Freitext ohne eingebettete Bilder (für Klartext-Varianten, Protokolle, Zusammenfassungen). */
     public static function toPlain(?string $text, string $placeholder = '[Bild]'): string
     {
         return (string) preg_replace(self::IMAGE_PATTERN, $placeholder, (string) ($text ?? ''));
@@ -102,7 +118,7 @@ final class RichText
      *
      * @param array<int,string> $match
      */
-    private static function imageTag(array $match): string
+    private static function imageTag(array $match, bool $forEmail): string
     {
         $alt = '';
         $type = '';
@@ -119,9 +135,20 @@ final class RichText
             [$type, $data] = self::rawImage((string) ($match[7] ?? ''));
         }
         $alt = trim($alt) !== '' ? $alt : 'Bild';
+        $safeAlt = htmlspecialchars($alt, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
+        if ($forEmail) {
+            if ($type === 'jpg') {
+                $type = 'jpeg';
+            }
+
+            return '<img src="data:image/' . $type . ';base64,' . $data
+                . '" alt="' . $safeAlt
+                . '" style="max-width:100%;height:auto;display:block;margin:8px 0">';
+        }
 
         return '<img class="text-image" src="data:image/' . $type . ';base64,' . $data
-            . '" alt="' . htmlspecialchars($alt, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '" loading="lazy">';
+            . '" alt="' . $safeAlt . '" loading="lazy">';
     }
 
     /**

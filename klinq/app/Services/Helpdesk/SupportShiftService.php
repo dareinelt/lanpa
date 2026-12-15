@@ -18,7 +18,7 @@ use App\Services\AuditLogService;
  * - Ein Agent übernimmt per Klick die Zuständigkeit für den 1st- oder 2nd-Level-Support des Tages;
  *   beide Übernahmen werden in `helpdesk_support_shifts` erfasst (Grundlage für Auswertungen).
  * - Wer den 2nd Level übernimmt, bekommt automatisch alle noch offenen Tickets zugewiesen, die nicht
- *   vom aktuellen Tag stammen.
+ *   vom aktuellen Tag stammen und nicht permanent von einem Agenten übernommen wurden.
  * - Die Zuständigkeit endet täglich automatisch um 19:00 Uhr (APP_TIMEZONE) über den Scheduler
  *   (`HelpdeskSchedulerService` → `endExpiredShifts`).
  * - Der 1st Level darf Tickets mit Pflichtkommentar an den 2nd Level des Tages weiterreichen
@@ -112,7 +112,7 @@ final class SupportShiftService
         return $entry;
     }
 
-    /** Weist alle offenen, nicht heute erstellten Tickets dem neuen 2nd Level zu. Liefert die Anzahl. */
+    /** Weist alle offenen, nicht heute erstellten und nicht permanent übernommenen Tickets dem neuen 2nd Level zu. Liefert die Anzahl. */
     private function reassignOpenTicketsToSecondLevel(int $userId, \DateTimeImmutable $nowUtc, \DateTimeZone $tz): int
     {
         $nowLocal = $nowUtc->setTimezone($tz);
@@ -121,6 +121,9 @@ final class SupportShiftService
 
         $count = 0;
         foreach ($this->tickets->openNotCreatedBetween($dayStartUtc, $dayEndUtc) as $ticket) {
+            if (!empty($ticket['is_permanent_assignment']) && !empty($ticket['assignee_user_id'])) {
+                continue;
+            }
             if ((int) ($ticket['assignee_user_id'] ?? 0) === $userId) {
                 continue;
             }

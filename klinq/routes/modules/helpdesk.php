@@ -78,6 +78,8 @@ return static function (Router $router, Container $c): void {
     $router->post('/helpdesk/tickets/{id}/forward', static fn (Request $r): Response => $tickets()->forward($r), 'helpdesk.assign');
     $router->post('/helpdesk/tickets/{id}/assign-second-level', static fn (Request $r): Response => $tickets()->assignSecondLevel($r), 'helpdesk.assign');
     $router->post('/helpdesk/tickets/{id}/take', static fn (Request $r): Response => $tickets()->takeOver($r), 'helpdesk.assign');
+    $router->post('/helpdesk/tickets/{id}/take-permanent', static fn (Request $r): Response => $tickets()->takeOverPermanent($r), 'helpdesk.assign');
+    $router->post('/helpdesk/tickets/{id}/release-permanent', static fn (Request $r): Response => $tickets()->releasePermanentAssignment($r), 'helpdesk.assign');
     $router->post('/helpdesk/tickets/{id}/merge', static fn (Request $r): Response => $tickets()->merge($r), 'helpdesk.merge');
     $router->post('/helpdesk/tickets/{id}/tags', static fn (Request $r): Response => $tickets()->tags($r), 'helpdesk.update');
     $router->post('/helpdesk/tickets/{id}/watch', static fn (Request $r): Response => $tickets()->watch($r), 'helpdesk.view');

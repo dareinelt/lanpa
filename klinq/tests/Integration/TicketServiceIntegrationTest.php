@@ -12,11 +12,15 @@ use App\Repositories\TicketCommentRepository;
 use App\Repositories\TicketMasterDataRepository;
 use App\Repositories\TicketRelationRepository;
 use App\Repositories\TicketRepository;
+use App\Repositories\TicketRuleRepository;
 use App\Repositories\TicketTagRepository;
 use App\Repositories\TicketWorklogRepository;
 use App\Security\CurrentUser;
 use App\Services\Helpdesk\MentionService;
+use App\Services\Helpdesk\SecondLevelReminderService;
+use App\Services\Helpdesk\SupportShiftService;
 use App\Services\Helpdesk\TicketMergeService;
+use App\Services\Helpdesk\TicketRuleService;
 use App\Services\Helpdesk\TicketService;
 use App\Support\RichText;
 use Tests\Support\DatabaseTestCase;
@@ -351,6 +355,135 @@ final class TicketServiceIntegrationTest extends DatabaseTestCase
         $this->service()->assign($id, $this->agentId, null);
         $plain = $this->service()->forward($id, $this->agent2Id);
         $this->assertNull($plain['forward_reason']);
+    }
+
+    public function testTakeOverPermanentAssignsTicketIsIdempotentAndAcknowledgesForward(): void
+    {
+        $ticket = $this->createTicket();
+        $id = (int) $ticket['id'];
+
+        $perm = $this->service()->takeOverPermanent($id);
+        $this->assertSame($this->agentId, (int) $perm['assignee_user_id']);
+        $this->assertSame(1, (int) $perm['is_permanent_assignment']);
+        $this->assertNotNull($perm['permanent_assigned_at']);
+        $this->assertSame('open', $perm['status_code'], 'Permanente Übernahme hebt „neu“ auf „offen“');
+
+        $permEvents = array_values(array_filter($this->service()->timeline($id), static fn (array $e): bool => $e['type'] === 'permanent_assigned'));
+        $this->assertCount(1, $permEvents);
+
+        // Erneuter Aufruf durch denselben Agenten ist idempotent
+        $versionBefore = (int) $perm['version'];
+        $same = $this->service()->takeOverPermanent($id);
+        $this->assertSame($versionBefore, (int) $same['version']);
+        $permEvents = array_values(array_filter($this->service()->timeline($id), static fn (array $e): bool => $e['type'] === 'permanent_assigned'));
+        $this->assertCount(1, $permEvents);
+
+        // Weitergeleitetes Ticket permanent übernehmen quittiert die Weiterleitung
+        $this->service()->forward($id, $this->agent2Id, null, true, null, 'Übernehmen');
+        $this->loginAs($this->agent2Id, 'helpdesk_agent');
+        $perm2 = $this->service()->takeOverPermanent($id);
+        $this->assertSame($this->agent2Id, (int) $perm2['assignee_user_id']);
+        $this->assertSame(1, (int) $perm2['is_permanent_assignment']);
+        $this->assertNotNull($perm2['forward_acknowledged_at']);
+        $this->assertFalse($this->service()->isForwardedTo($perm2, $this->agent2Id));
+
+        // Abgeschlossene Tickets können nicht permanent übernommen werden
+        $this->service()->changeStatus($id, 'closed', null, 'Erledigt.');
+        $this->assertThrows(ValidationException::class, fn () => $this->service()->takeOverPermanent($id));
+    }
+
+    public function testPermanentAssignmentIsExcludedFromSecondLevelClaimAndReminders(): void
+    {
+        $permanent = $this->createTicket(['subject' => 'Dauerhaft bei Agent 1']);
+        $regular = $this->createTicket(['subject' => 'Regulär offen']);
+        $permId = (int) $permanent['id'];
+        $regId = (int) $regular['id'];
+
+        $this->service()->takeOverPermanent($permId);
+        $this->service()->takeOver($regId);
+
+        // Beide Tickets auf vor zwei Tagen zurückdatieren, damit sie in die 2nd-Level-Logik fallen
+        $past = gmdate('Y-m-d H:i:s', strtotime('-2 days'));
+        $this->pdo->prepare('UPDATE tickets SET created_at = ? WHERE id IN (?, ?)')->execute([$past, $permId, $regId]);
+
+        $this->loginAs($this->agent2Id, 'helpdesk_agent');
+        $this->c->get(SupportShiftService::class)->claim(SupportShiftService::SECOND_LEVEL);
+
+        $permAfter = $this->tickets()->find($permId);
+        $regAfter = $this->tickets()->find($regId);
+        $this->assertSame($this->agentId, (int) $permAfter['assignee_user_id'], 'Permanent übernommenes Ticket bleibt bei Agent 1');
+        $this->assertSame(1, (int) $permAfter['is_permanent_assignment']);
+        $this->assertSame($this->agent2Id, (int) $regAfter['assignee_user_id'], 'Reguläres Ticket geht an den neuen 2nd Level');
+
+        // 2nd-Level-Erinnerung (Glocke) und 23:59-Tagesabschluss ignorieren das permanent übernommene Ticket
+        $reminders = $this->c->get(SecondLevelReminderService::class);
+        $pendingIds = array_column($reminders->notificationsFor($this->agent2Id), 'id');
+        $this->assertFalse(in_array($permId, $pendingIds, true), 'Permanent übernommenes Ticket erscheint nicht in der 2nd-Level-Glocke');
+        $this->assertTrue(in_array($regId, $pendingIds, true), 'Reguläres Ticket erscheint in der 2nd-Level-Glocke');
+
+        $created = $reminders->createMissedComments(new \DateTimeImmutable('+2 days', new \DateTimeZone('UTC')));
+        $this->assertSame(1, $created, 'Nur das reguläre Ticket erhält die 23:59-Notiz');
+        $comments = $this->c->get(TicketCommentRepository::class);
+        $this->assertCount(0, $comments->forTicket($permId, true));
+        $this->assertCount(1, $comments->forTicket($regId, true));
+    }
+
+    public function testPermanentAssignmentLifecycleOnAssignStatusReleaseAndRules(): void
+    {
+        $ticket = $this->createTicket(['subject' => 'Lebenszyklus permanent']);
+        $id = (int) $ticket['id'];
+        $group = $this->c->get(TicketMasterDataRepository::class)->groupByName('Client Support');
+
+        $this->service()->takeOverPermanent($id);
+
+        // Gruppenänderung ohne Bearbeiterwechsel erhält die permanente Übernahme
+        $sameAssignee = $this->service()->assign($id, $this->agentId, (int) $group['id']);
+        $this->assertSame(1, (int) $sameAssignee['is_permanent_assignment']);
+
+        // Eigener Statuswechsel erhält die permanente Übernahme
+        $inProgress = $this->service()->changeStatus($id, 'in_progress');
+        $this->assertSame(1, (int) $inProgress['is_permanent_assignment']);
+
+        // Regel mit set_assignee überschreibt ein permanent übernommenes Ticket nicht
+        $this->c->get(TicketRuleRepository::class)->create([
+            'name' => 'Auto-Zuweisung Agent 2',
+            'trigger_event' => 'updated',
+            'conditions' => json_encode(['all' => []]),
+            'actions' => json_encode(['set_assignee' => $this->agent2Id]),
+            'sort_order' => 1,
+            'stop_processing' => 0,
+            'is_active' => 1,
+        ]);
+        $this->c->get(TicketRuleService::class)->apply('updated', $this->tickets()->find($id), $this->agentId, 'Agent');
+        $afterRule = $this->tickets()->find($id);
+        $this->assertSame($this->agentId, (int) $afterRule['assignee_user_id']);
+        $this->assertSame(1, (int) $afterRule['is_permanent_assignment']);
+
+        // Aufheben belässt den Bearbeiter, entfernt aber den Schutz vor der 2nd-Level-Übernahme und Regeln
+        $released = $this->service()->releasePermanentAssignment($id);
+        $this->assertSame($this->agentId, (int) $released['assignee_user_id']);
+        $this->assertSame(0, (int) $released['is_permanent_assignment']);
+        $this->assertNull($released['permanent_assigned_at']);
+        $this->assertContains('permanent_released', array_column($this->service()->timeline($id), 'type'));
+
+        // Nach dem Aufheben greift auch die Regel wieder
+        $this->c->get(TicketRuleService::class)->apply('updated', $this->tickets()->find($id), $this->agentId, 'Agent');
+        $this->assertSame($this->agent2Id, (int) $this->tickets()->find($id)['assignee_user_id']);
+
+        // Manueller Bearbeiterwechsel (assign) und Weiterleiten setzen die Markierung zurück
+        $this->service()->takeOverPermanent($id);
+        $reassigned = $this->service()->assign($id, $this->agent2Id, null);
+        $this->assertSame(0, (int) $reassigned['is_permanent_assignment']);
+        $this->assertNull($reassigned['permanent_assigned_at']);
+
+        // Übernahme durch anderen Agenten via Statuswechsel (in_progress aus open) setzt die Markierung zurück
+        $t2 = $this->createTicket(['subject' => 'Übernahme durch Statuswechsel']);
+        $t2Id = (int) $t2['id'];
+        $this->service()->takeOverPermanent($t2Id);
+        $this->loginAs($this->agent2Id, 'helpdesk_agent');
+        $takenByStatus = $this->service()->changeStatus($t2Id, 'in_progress');
+        $this->assertSame($this->agent2Id, (int) $takenByStatus['assignee_user_id']);
+        $this->assertSame(0, (int) $takenByStatus['is_permanent_assignment']);
     }
 
     // ------------------------------------------------------------------ Schließen

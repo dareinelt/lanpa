@@ -114,7 +114,7 @@ final class TicketRuleService
                 $changes['priority'] = $priority['name'];
             }
         }
-        if (!empty($actions['set_assignee'])) {
+        if (!empty($actions['set_assignee']) && (empty($ticket['is_permanent_assignment']) || empty($ticket['assignee_user_id']))) {
             $user = is_numeric($actions['set_assignee']) ? $this->users->find((int) $actions['set_assignee']) : $this->users->findByUsername((string) $actions['set_assignee']);
             if ($user !== null && !empty($user['is_active']) && (int) $user['id'] !== (int) ($ticket['assignee_user_id'] ?? 0)) {
                 $update['assignee_user_id'] = (int) $user['id'];

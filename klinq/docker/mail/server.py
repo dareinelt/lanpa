@@ -15,9 +15,11 @@ Konfiguration ausschließlich über Umgebungsvariablen (siehe .env.example MAIL_
   SMTP_FROM_ADDRESS, SMTP_FROM_NAME, SMTP_TIMEOUT
 """
 import base64
+import hashlib
 import json
 import os
 import re
+import secrets
 import smtplib
 import ssl
 import sys
@@ -37,10 +39,55 @@ SMTP_FROM_ADDRESS = os.environ.get("SMTP_FROM_ADDRESS", "").strip()
 SMTP_FROM_NAME = os.environ.get("SMTP_FROM_NAME", "").strip()
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+INLINE_IMG_RE = re.compile(
+    r'(<img\b[^>]*?\bsrc\s*=\s*)(["\'])data:image/(png|jpe?g|gif|webp)'
+    r'(?:;[a-z0-9!#$&^_.+\-]+=[^,;"\'\s]*)*;base64,([A-Za-z0-9+/=\s]+)\2',
+    re.IGNORECASE,
+)
 
 
 class ConfigError(Exception):
     pass
+
+
+def _domain_from_address(address):
+    if "@" not in address:
+        return "helpdesk.local"
+    domain = re.sub(r"[^a-z0-9.\-]", "", address.rsplit("@", 1)[1], flags=re.IGNORECASE)
+    return domain or "helpdesk.local"
+
+
+def extract_inline_images(html, domain):
+    """Lagert eingebettete Rastergrafiken (`data:image/…`) als Inline-CID-Teile aus."""
+    if "data:image/" not in html.lower():
+        return html, []
+
+    images = []
+    seen = {}
+
+    def replace(match):
+        clean = re.sub(r"\s+", "", match.group(4))
+        try:
+            content = base64.b64decode(clean, validate=True)
+        except Exception:  # noqa: BLE001 – fehlerhaftes Base64 unverändert lassen
+            return match.group(0)
+        if not content:
+            return match.group(0)
+        subtype = match.group(3).lower()
+        if subtype == "jpg":
+            subtype = "jpeg"
+        digest = subtype + ":" + hashlib.sha256(content).hexdigest()
+        if digest in seen:
+            return "%s%scid:%s%s" % (match.group(1), match.group(2), seen[digest], match.group(2))
+        index = len(images) + 1
+        ext = "jpg" if subtype == "jpeg" else subtype
+        cid = "klinq-img-%d-%s@%s" % (index, secrets.token_hex(6), domain)
+        seen[digest] = cid
+        images.append((cid, subtype, "grafik-%d.%s" % (index, ext), content))
+        return "%s%scid:%s%s" % (match.group(1), match.group(2), cid, match.group(2))
+
+    rewritten = INLINE_IMG_RE.sub(replace, html)
+    return rewritten, images
 
 
 def build_message(payload):
@@ -69,7 +116,19 @@ def build_message(payload):
             msg[name] = value
     msg.set_content(text or "Bitte verwenden Sie einen HTML-fähigen E-Mail-Client, um diese Nachricht anzuzeigen.")
     if html:
-        msg.add_alternative(html, subtype="html")
+        rewritten_html, inline_images = extract_inline_images(str(html), _domain_from_address(from_addr))
+        msg.add_alternative(rewritten_html, subtype="html")
+        if inline_images:
+            html_part = msg.get_body(preferencelist=("html",))
+            for cid, subtype, filename, content in inline_images:
+                html_part.add_related(
+                    content,
+                    maintype="image",
+                    subtype=subtype,
+                    cid="<%s>" % cid,
+                    filename=filename,
+                    disposition="inline",
+                )
 
     for attachment in payload.get("attachments") or []:
         filename = str(attachment.get("filename") or "anhang.pdf")

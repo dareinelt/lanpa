@@ -155,7 +155,7 @@ $contentValidationChecked = isset($_SESSION['_old_input']['shared_accounts'])
         <div class="form-group<?= has_error('close_text') ? ' has-error' : '' ?>">
             <label for="reply-template-close">Schließungstext (Benachrichtigung beim Schließen)</label>
             <textarea id="reply-template-close" name="close_text" rows="10" maxlength="<?= (int) $replyTemplate['max_close_length'] ?>" placeholder="Guten Tag {name},&#10;&#10;Ihr Ticket {ticketnummer} „{betreff}“ wurde am {geschlossen_am} geschlossen.&#10;&#10;Grund: {schliessungsgrund}&#10;Fehlerursprung: {fehlerursprung}&#10;Lösung: {loesung}&#10;&#10;Bei Rückfragen antworten Sie einfach auf diese E-Mail."><?= e(old('close_text', $replyTemplate['close_text'])) ?></textarea>
-            <span class="form-hint">Wird beim Schließen eines Tickets an den Melder gesendet, solange der Agent im Statusdialog „Melder über die Schließung informieren“ angehakt lässt. Höchstens <?= (int) $replyTemplate['max_close_length'] ?> Zeichen. Leer = es greift die allgemeine Statusmail des Help Desk.</span>
+            <span class="form-hint">Wird beim Schließen eines Tickets an den Melder gesendet, solange der Agent im Statusdialog „Melder über die Schließung informieren“ angehakt lässt. Der Inhalt des Feldes „Lösung“ (inkl. Screenshots und anderer Grafiken) wird immer mitgesendet – an der Stelle von <code>{loesung}</code> oder sonst unterhalb des Textes. Höchstens <?= (int) $replyTemplate['max_close_length'] ?> Zeichen. Leer = es greift die allgemeine Statusmail des Help Desk (ebenfalls mit Lösung).</span>
             <?= field_error('close_text') ?>
         </div>
         <div class="form-group">

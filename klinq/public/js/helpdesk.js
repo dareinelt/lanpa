@@ -265,6 +265,13 @@
                 f.required = show && (only === null || only.split(",").indexOf(status) !== -1);
             });
         });
+        dialog.querySelectorAll("[data-hide-for]").forEach(function (block) {
+            const hide = block.getAttribute("data-hide-for").split(",").indexOf(status) !== -1;
+            block.hidden = hide;
+            block.querySelectorAll("input, textarea, select").forEach(function (f) {
+                f.disabled = hide;
+            });
+        });
         const notify = dialog.querySelector("[data-hd-notify-requester]");
         if (notify) { notify.checked = true; }
         const pauseUntil = dialog.querySelector("input[name='pause_until']");

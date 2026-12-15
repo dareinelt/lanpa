@@ -396,29 +396,32 @@
         target.hidden = false;
     }
 
-    function isImageFile(type) {
-        return typeof type === "string" && type.indexOf("image/") === 0 && type !== "image/svg+xml";
+    function isImageFile(type, name) {
+        if (typeof type === "string" && type !== "") {
+            return type.indexOf("image/") === 0 && type !== "image/svg+xml";
+        }
+        return typeof name === "string" && /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(name);
     }
 
-    /** Bilddateien aus der Zwischenablage (auch Browser ohne items-Unterstützung). */
-    function clipboardFiles(clipboard) {
+    /** Bilddateien aus Zwischenablage oder Drag & Drop (auch Browser ohne items-Unterstützung). */
+    function transferImageFiles(transfer) {
         const files = [];
         const add = function (file) {
-            if (file && isImageFile(file.type) && files.indexOf(file) === -1) {
+            if (file && isImageFile(file.type, file.name) && files.indexOf(file) === -1) {
                 files.push(file);
             }
         };
-        if (clipboard.items) {
-            for (let i = 0; i < clipboard.items.length; i += 1) {
-                const item = clipboard.items[i];
-                if (item.kind === "file" && isImageFile(item.type)) {
+        if (transfer.items) {
+            for (let i = 0; i < transfer.items.length; i += 1) {
+                const item = transfer.items[i];
+                if (item.kind === "file") {
                     add(item.getAsFile());
                 }
             }
         }
-        if (files.length === 0 && clipboard.files) {
-            for (let i = 0; i < clipboard.files.length; i += 1) {
-                add(clipboard.files[i]);
+        if (files.length === 0 && transfer.files) {
+            for (let i = 0; i < transfer.files.length; i += 1) {
+                add(transfer.files[i]);
             }
         }
         return files;
@@ -456,7 +459,7 @@
         const clipboard = event.clipboardData;
         if (!clipboard) { return; }
 
-        const files = clipboardFiles(clipboard);
+        const files = transferImageFiles(clipboard);
         if (files.length > 0) {
             event.preventDefault();
             files.forEach(function (file) {
@@ -500,6 +503,22 @@
         textarea.addEventListener("paste", function (event) {
             handlePaste(event, textarea);
         });
+        textarea.addEventListener("dragover", function (event) {
+            const dt = event.dataTransfer;
+            if (dt && dt.types && Array.prototype.indexOf.call(dt.types, "Files") !== -1) {
+                event.preventDefault();
+            }
+        });
+        textarea.addEventListener("drop", function (event) {
+            const dt = event.dataTransfer;
+            if (!dt) { return; }
+            const files = transferImageFiles(dt);
+            if (files.length === 0) { return; }
+            event.preventDefault();
+            files.forEach(function (file) {
+                acceptBlob(textarea, file);
+            });
+        });
         textarea.addEventListener("input", function () {
             absorbStrayImages(textarea);
             renderPreview(textarea);
@@ -512,9 +531,10 @@
         const form = textarea.form;
         if (form) {
             // FormData (auch im Assistenten) erhält die vollständigen Bilddaten, ohne
-            // dass der Base64-Text im Feld sichtbar wird.
+            // dass der Base64-Text im Feld sichtbar wird. Deaktivierte Felder werden nicht
+            // mitgesendet (z. B. ausgeblendeter Melder-Kommentar beim Schließen).
             form.addEventListener("formdata", function (event) {
-                if (textarea.name) {
+                if (textarea.name && !textarea.disabled) {
                     event.formData.set(textarea.name, expandedValue(textarea));
                 }
             });
@@ -522,7 +542,7 @@
             // auflösen. Der Assistent erledigt das über sein eigenes FormData.
             let collapsed = null;
             form.addEventListener("submit", function (event) {
-                if (form.classList.contains("hd-wizard-form") || event.defaultPrevented) { return; }
+                if (form.classList.contains("hd-wizard-form") || event.defaultPrevented || textarea.disabled) { return; }
                 collapsed = textarea.value;
                 expandTextarea(textarea);
             });

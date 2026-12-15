@@ -56,28 +56,35 @@ Erlaubte Übergänge stehen je Status als Liste (`allowed_transitions`). Regeln:
   optional einen Schließungsgrund (`close_reason`), einen **Fehlerursprung** (`error_origin`, siehe „Fehlerursprung“)
   und die Checkbox **„Melder über die Schließung informieren“** (siehe „Schließungs-E-Mail an den Melder“).
 - **Wieder öffnen** (`helpdesk.reopen`; im Portal innerhalb `HELPDESK_REOPEN_DAYS`) erhöht `reopen_count` und setzt die SLA-Uhr fort.
-- **Bilder im Abschlussdialog**: Lösung und Kommentar an den Melder nehmen Screenshots aus der Zwischenablage auf (`STRG+V`, siehe „Anhänge und Bilder in Beschreibung und Kommentaren“).
+- **Bilder im Abschlussdialog**: Beim Lösen und Schließen sind Lösung und Rückmeldung an den Melder in dem einen Feld **Lösung** zusammengeführt (kein separates Kommentarfeld); Screenshots und andere Grafiken lassen sich dort per `STRG+V` oder Drag & Drop einfügen (siehe „Anhänge und Bilder in Beschreibung und Kommentaren“).
 - Jede Änderung prüft die **Version** (optimistische Sperre, 409 bei Konflikt) und schreibt ein Ereignis in `ticket_events` sowie einen Audit-Eintrag.
 - Zusammengeführte Tickets (`merged_into_ticket_id`) sind schreibgeschützt; Kommentare, Anhänge, Watcher und Asset-Verknüpfungen wandern ins Zielticket. Der Zusammenführungsgrund steht in `close_reason` (z. B. „Duplikat (HD-2024-000123)“).
 
 ### Schließungs-E-Mail an den Melder
 
 Beim Schließen eines Tickets fragt der Statusdialog zusätzlich **„Melder über die Schließung informieren“** ab
-(Checkbox, standardmäßig gesetzt). Ist sie gesetzt und ein **Schließungstext** hinterlegt, erhält der Melder eine
-E-Mail mit dem Schließungsgrund und der hinterlegten Lösung:
+(Checkbox, standardmäßig gesetzt). Ist sie gesetzt, erhält der Melder eine E-Mail mit dem konfigurierten
+**Schließungstext** (sofern hinterlegt) sowie **immer** dem Inhalt des Felds **Lösung** inklusive eingebetteter
+Screenshots und Grafiken:
 
 - Der Controller liest die Checkbox (`notify_requester`) nur für den Zielstatus `closed` aus und übergibt sie an
   `TicketService::changeStatus()`; der optionale Parameter steuert dort den gesamten Statusversand
   (`notifications->statusChanged()`).
 - Schließt ein Agent direkt aus „In Bearbeitung“, wird der im Dialog erfasste Lösungstext zusätzlich in `resolution`
   gespeichert, damit der Platzhalter `{loesung}` gefüllt ist.
+- Enthält der Schließungstext den Platzhalter `{loesung}`, wird die Lösung an genau dieser Stelle eingefügt; fehlt
+  `{loesung}` in der Vorlage oder ist kein Schließungstext hinterlegt, hängt KLINQ den Abschnitt **Lösung**
+  automatisch unterhalb des Mailtexts an. Eingebettete Screenshots und Grafiken werden über
+  `RichText::toEmailHtml()` als Bilder im HTML-Teil belassen und beim Versand durch `SmtpTransport` bzw. den
+  Mail-Container (`docker/mail/server.py`) als `multipart/related`-Teile (`cid:`) inline mitgesendet.
 - Empfänger sind dieselben Meldeadressen wie bei der allgemeinen Statusmail (`requester_email`, `requester_user_email`);
   Adressen werden kleingeschrieben, dedupliziert und nur gültige E-Mail-Adressen berücksichtigt. Je Empfänger geht eine
   eigene Nachricht mit personalisierter Anrede über `TicketNotificationService::sendTo()` heraus (Ereignisschlüssel
   `status_closed_{version}`), sodass Protokollierung und Idempotenz greifen.
-- Ist kein Schließungstext hinterlegt oder der Mailversand abgeschaltet, greift wie bisher die allgemeine
-  Statusbenachrichtigung. Ist in den Help-Desk-Einstellungen im Reiter **Benachrichtigungen** der Schalter „Geschlossen“
-  aus, entfällt jede Mail an den Melder – unabhängig von Checkbox und Vorlage.
+- Ist kein Schließungstext hinterlegt, greift die allgemeine Statusbenachrichtigung (ebenfalls mit dem Abschnitt
+  **Lösung** samt Bildern). Ist in den Help-Desk-Einstellungen im Reiter **Benachrichtigungen** der Schalter
+  „Geschlossen“ aus oder der Mailversand abgeschaltet, entfällt jede Mail an den Melder – unabhängig von Checkbox
+  und Vorlage.
 - Der **Scheduler** (`autoClose()`) ruft den Versand direkt auf und nutzt damit ebenfalls den Schließungstext – ohne
   Checkbox, weil dort kein Agent entscheidet.
 - Wird ein Ticket **in eine Aufgabe umgewandelt**, erhält der Melder statt des Schließungstexts den eigenen
@@ -318,7 +325,7 @@ Beschreibung und Kommentare (intern wie extern, Agenten- und Portalansicht) sind
 - **Bilder aus der Zwischenablage** werden per `STRG+V` direkt im Textfeld eingefügt (`public/js/helpdesk-media.js`), auch im öffentlichen Störungsformular. Das Skript skaliert auf maximal 1400 px Kantenlänge, komprimiert als JPEG auf höchstens ca. 900 KB und legt die Bilddaten als **base64-Data-URI** ab. Im Textfeld steht nur eine kurze Marke (`[Bild 1]`), das Bild erscheint als Vorschau unter dem Feld; beim Absenden ersetzt das Skript die Marke durch `![Bild](data:image/…)`. So bleibt das Bild Teil des Textes und wird zusammen mit ihm in der Datenbank gespeichert.
 - **Robustheit**: Damit nie ein langer Base64-String im Ticket landet, prüft das Skript Bilddaten anhand ihres Dateikopfs (PNG, JPEG, GIF, WebP) statt anhand des angegebenen Media-Typs. Toleriert werden Groß-/Kleinschreibung, zusätzliche Parameter (`;charset=…`), Zeilenumbrüche innerhalb der Daten sowie Screenshots, die nur als Base64-Text in der Zwischenablage liegen; Begleittext der Zwischenablage bleibt erhalten. Nicht lesbare Bilddaten werden verworfen und durch einen Hinweis unter dem Feld ersetzt. Bilddaten, die ohne `paste`-Ereignis ins Feld gelangen (Drag & Drop, Autofill), wandelt das Skript beim Tippen, beim Verlassen des Feldes und spätestens beim Absenden in Marken um.
 - Die Ausgabe rendert `App\Support\RichText::toHtml()` (Helfer `rich_text()`), das ebenfalls tolerant liest (Markdown-Marke, allein stehende Daten-URI, rohes Base64 mit bekanntem Bildkopf). Textkontexte wie Benachrichtigungen und Merge-Protokoll nutzen `RichText::toPlain()`. Textgrenzen: `TicketService::MAX_TEXT_CHARS` (2 000 000 Zeichen) für Beschreibung und Kommentare, `KnowledgeBaseService::MAX_BODY_CHARS` (4 000 000 Zeichen) für Wissensartikel.
-- **Abschlussdialog**: Dieselbe Kette gilt beim Lösen und Schließen. Die Felder **Lösung** (`#st-resolution`) und **Kommentar an den Melder** (`#st-note`) im Statusdialog tragen `data-hd-media-images` samt Vorschau; Screenshots lassen sich dort ebenfalls per `STRG+V` einfügen. Die Lösung steht damit als base64-Data-URI in `tickets.resolution`, das seit Migration `036_helpdesk_resolution_media.sql` `MEDIUMTEXT` ist (vorher `TEXT`, 64 KB). Ticket- und Portalansicht zeigen die Bilder über `rich_text()`; in der Schließungs-E-Mail, in Benachrichtigungen und beim Erzeugen eines Wissensartikels ersetzt `RichText::toPlain()` sie durch `[Bild]`. Das Skript verweigert weitere Bilder, sobald der aufgelöste Text das `maxlength` des Feldes überschreiten würde (Hinweis unter dem Feld statt serverseitiger Ablehnung).
+- **Abschlussdialog**: Dieselbe Kette gilt beim Lösen und Schließen. Für `resolved` und `closed` ersetzt das Feld **Lösung** (`#st-resolution`, mit `data-hd-media-images` samt Vorschau) das frühere zweite Feld **Kommentar an den Melder** (`#st-note` ist für andere Statuswechsel weiterhin aktiv und beim Lösen/Schließen ausgeblendet); Screenshots und andere Grafiken lassen sich per `STRG+V` oder Drag & Drop einfügen. Die Lösung steht als base64-Data-URI in `tickets.resolution`, das seit Migration `036_helpdesk_resolution_media.sql` `MEDIUMTEXT` ist (vorher `TEXT`, 64 KB). Ticket- und Portalansicht zeigen die Bilder über `rich_text()`, und die Benachrichtigungsmail an den Melder beim Lösen/Schließen sendet die Lösung immer inklusive eingebetteter Grafiken über `RichText::toEmailHtml()` als `multipart/related`-Inline-Bilder (`cid:`) mit; beim Erzeugen eines Wissensartikels und in reinen Textkontexten ersetzt `RichText::toPlain()` sie weiter durch `[Bild]`. Das Skript verweigert weitere Bilder, sobald der aufgelöste Text das `maxlength` des Feldes überschreiten würde (Hinweis unter dem Feld statt serverseitiger Ablehnung).
 - **Wissensdatenbank**: Artikel nutzen dieselbe Kette – Bilder per `STRG+V` im Inhalt (Anzeige über `rich_text()` in Agenten- und Portalansicht) und Anhänge über `DocumentService` mit `entity_type = knowledge_article`. Siehe Abschnitt [Wissensdatenbank](#wissensdatenbank).
 
 ### Agenten erwähnen (@Name)
@@ -561,7 +568,7 @@ Unbekannte Platzhalter bleiben stehen; Platzhalter ohne Wert werden samt einem d
 | `{geschlossen_am}` | Zeitpunkt der Schließung (`d.m.Y H:i`) |
 | `{schliessungsgrund}` | im Dialog erfasster Schließungsgrund (`close_reason`) |
 | `{fehlerursprung}` | im Schließen-Dialog gewählter Fehlerursprung (`error_origin`) |
-| `{loesung}` | Lösungstext des Tickets als reiner Text (eingebettete Bilder werden zu `[Bild]`) |
+| `{loesung}` | Lösungstext des Tickets inklusive eingebetteter Screenshots und Grafiken (inline `cid:`); fehlt der Platzhalter in der Schließungsvorlage, wird die Lösung automatisch angehängt |
 | `{link}` | Link zum Ticket im Serviceportal |
 | `{firma}` | Firmenname aus der Konfiguration |
 

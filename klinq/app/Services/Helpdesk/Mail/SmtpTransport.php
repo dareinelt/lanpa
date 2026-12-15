@@ -19,6 +19,9 @@ final class SmtpTransport
     /** Kopfzeilen, die aus dem Aufrufer durchgereicht werden (Schutz vor Header-Injection). */
     private const ALLOWED_HEADERS = ['Message-ID', 'In-Reply-To', 'References', 'Reply-To', 'Auto-Submitted', 'X-Ticket-Number'];
 
+    /** Eingebettete Rastergrafiken als Data-URI in HTML-E-Mails (kein SVG – aktive Inhalte). */
+    private const INLINE_IMAGE_PATTERN = '/(<img\b[^>]*?\bsrc\s*=\s*)(["\'])data:image\/(png|jpe?g|gif|webp)(?:;[a-z0-9!#$&^_.+\-]+=[^,;"\'\s]*)*;base64,([A-Za-z0-9+\/=\s]+)\2/i';
+
     public function __construct(private readonly Config $config) {}
 
     /**
@@ -42,7 +45,7 @@ final class SmtpTransport
             $this->command($socket, 'MAIL FROM:<' . $from . '>', [250]);
             $this->command($socket, 'RCPT TO:<' . $to . '>', [250, 251]);
             $this->command($socket, 'DATA', [354]);
-            $message = $this->message($options, $to, $subject, $html, $attachments, $headers);
+            $message = $this->buildMessage($options, $to, $subject, $html, $attachments, $headers);
             $this->write($socket, preg_replace('/^\./m', '..', $message) . "\r\n.\r\n");
             $this->reply($socket, [250]);
             // Nach DATA 250 ist die Nachricht angenommen; ein QUIT-Fehler darf keinen Neuversand auslösen.
@@ -164,13 +167,19 @@ final class SmtpTransport
 
     /**
      * Baut die vollständige Nachricht (Kopfzeilen und Inhalt) für DATA.
+     *
+     * Eingebettete Data-URI-Grafiken (`<img src="data:image/…;base64,…">`) werden als
+     * Inline-MIME-Teile (`multipart/related` mit `Content-ID` und `cid:`-Referenz)
+     * ausgelagert, damit E-Mail-Clients (Outlook, Exchange, Webmailer) sie anzeigen.
+     *
      * @param array<string,mixed> $options
      * @param list<array{filename:string,content:string,mime_type:string}> $attachments
      * @param array<string,string> $headers
      */
-    private function message(array $options, string $to, string $subject, string $html, array $attachments, array $headers): string
+    public function buildMessage(array $options, string $to, string $subject, string $html, array $attachments = [], array $headers = []): string
     {
         $from = self::fromAddress($options);
+        $domain = $this->domain($from);
         $custom = $this->safeHeaders($headers);
         $lines = [
             'Date: ' . gmdate('D, d M Y H:i:s') . ' +0000',
@@ -183,19 +192,43 @@ final class SmtpTransport
             $lines[] = 'Reply-To: <' . $replyTo . '>';
         }
         if (!isset($custom['Message-ID'])) {
-            $custom['Message-ID'] = sprintf('<%s@%s>', bin2hex(random_bytes(12)), $this->domain($from));
+            $custom['Message-ID'] = sprintf('<%s@%s>', bin2hex(random_bytes(12)), $domain);
         }
         foreach ($custom as $name => $value) {
             $lines[] = $name . ': ' . $value;
         }
 
+        $extracted = $this->extractInlineImages($html, $domain);
+        $mailHtml = $extracted['html'];
+        $inlineImages = $extracted['images'];
+
         $alt = 'klinq-alt-' . bin2hex(random_bytes(12));
+        if ($inlineImages === []) {
+            $htmlPart = "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                . $this->base64($mailHtml) . "\r\n";
+        } else {
+            $related = 'klinq-rel-' . bin2hex(random_bytes(12));
+            $relatedBody = '--' . $related . "\r\n"
+                . "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                . $this->base64($mailHtml) . "\r\n";
+            foreach ($inlineImages as $image) {
+                $relatedBody .= '--' . $related . "\r\n"
+                    . 'Content-Type: ' . $image['mime_type'] . '; name="' . $image['filename'] . "\"\r\n"
+                    . "Content-Transfer-Encoding: base64\r\n"
+                    . 'Content-ID: <' . $image['cid'] . ">\r\n"
+                    . 'Content-Disposition: inline; filename="' . $image['filename'] . "\"\r\n\r\n"
+                    . $this->base64($image['content']) . "\r\n";
+            }
+            $relatedBody .= '--' . $related . "--\r\n";
+            $htmlPart = 'Content-Type: multipart/related; type="text/html"; boundary="' . $related . "\"\r\n\r\n"
+                . $relatedBody;
+        }
+
         $alternative = '--' . $alt . "\r\n"
             . "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-            . $this->base64($this->plainText($html)) . "\r\n"
+            . $this->base64($this->plainText($mailHtml)) . "\r\n"
             . '--' . $alt . "\r\n"
-            . "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-            . $this->base64($html) . "\r\n"
+            . $htmlPart
             . '--' . $alt . "--\r\n";
 
         $lines[] = 'MIME-Version: 1.0';
@@ -224,6 +257,59 @@ final class SmtpTransport
         }
 
         return implode("\r\n", $lines) . "\r\n\r\n" . $body;
+    }
+
+    /**
+     * Zieht eingebettete Rastergrafiken aus `data:image/…`-URIs in Inline-Anhänge mit `cid:`-Referenz heraus.
+     *
+     * @return array{html:string,images:list<array{cid:string,mime_type:string,filename:string,content:string}>}
+     */
+    private function extractInlineImages(string $html, string $domain): array
+    {
+        if (stripos($html, 'data:image/') === false) {
+            return ['html' => $html, 'images' => []];
+        }
+
+        $images = [];
+        $seen = [];
+        $index = 0;
+
+        $rewritten = preg_replace_callback(
+            self::INLINE_IMAGE_PATTERN,
+            static function (array $match) use (&$images, &$seen, &$index, $domain): string {
+                $clean = preg_replace('/\s+/', '', $match[4]) ?? '';
+                $binary = base64_decode($clean, true);
+                if ($binary === false || $binary === '') {
+                    return $match[0];
+                }
+                $subtype = strtolower($match[3]);
+                if ($subtype === 'jpg') {
+                    $subtype = 'jpeg';
+                }
+                $hash = $subtype . ':' . hash('sha256', $binary);
+                if (isset($seen[$hash])) {
+                    return $match[1] . $match[2] . 'cid:' . $seen[$hash] . $match[2];
+                }
+                $index++;
+                $ext = $subtype === 'jpeg' ? 'jpg' : $subtype;
+                $cid = sprintf('klinq-img-%d-%s@%s', $index, bin2hex(random_bytes(6)), $domain);
+                $seen[$hash] = $cid;
+                $images[] = [
+                    'cid' => $cid,
+                    'mime_type' => 'image/' . $subtype,
+                    'filename' => sprintf('grafik-%d.%s', $index, $ext),
+                    'content' => $binary,
+                ];
+
+                return $match[1] . $match[2] . 'cid:' . $cid . $match[2];
+            },
+            $html
+        );
+
+        return [
+            'html' => is_string($rewritten) ? $rewritten : $html,
+            'images' => $images,
+        ];
     }
 
     private function mailbox(string $address, string $name): string
@@ -271,7 +357,21 @@ final class SmtpTransport
 
     private function plainText(string $html): string
     {
-        $text = preg_replace('~<(br|/p|/div|/tr|/h[1-6])[^>]*>~i', "\n", $html) ?? $html;
+        $text = preg_replace_callback(
+            '~<img\b[^>]*>~i',
+            static function (array $match): string {
+                if (preg_match('/\balt\s*=\s*(?:"([^"]*)"|\'([^\']*)\')/i', $match[0], $alt) === 1) {
+                    $label = trim(html_entity_decode($alt[1] !== '' ? $alt[1] : ($alt[2] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                    if ($label !== '') {
+                        return '[' . $label . ']';
+                    }
+                }
+
+                return '[Bild]';
+            },
+            $html
+        ) ?? $html;
+        $text = preg_replace('~<(br|/p|/div|/tr|/h[1-6])[^>]*>~i', "\n", $text) ?? $text;
         $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = preg_replace('/[ \t]+/', ' ', $text) ?? $text;
         $text = preg_replace("/\n{3,}/", "\n\n", $text) ?? $text;

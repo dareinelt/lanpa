@@ -16,7 +16,10 @@ $canMerge = $can('helpdesk.merge');
         <p class="page-subtitle text-muted mb-0"><?= (int) $paginator->total ?> <?= (int) $paginator->total === 1 ? 'Ticket' : 'Tickets' ?> · <?= e($views[$filters['view']] ?? 'Alle') ?></p>
     </div>
     <div class="page-actions">
-        <?php if ($canMerge): ?><button type="button" class="btn btn-secondary" data-hd-bulk-merge hidden><?= icon('merge') ?> Zusammenführen<span data-hd-bulk-merge-count></span></button><?php endif; ?>
+        <?php if ($canMerge): ?>
+            <button type="button" class="btn btn-ghost" data-hd-bulk-merge-clear hidden><?= icon('x') ?> Auswahl aufheben<span data-hd-bulk-merge-clear-count></span></button>
+            <button type="button" class="btn btn-secondary" data-hd-bulk-merge data-hd-bulk-merge-user="<?= (int) ($user['id'] ?? 0) ?>" hidden><?= icon('merge') ?> Zusammenführen<span data-hd-bulk-merge-count></span></button>
+        <?php endif; ?>
         <?php if ($can('helpdesk.export')): ?><a class="btn btn-secondary" href="<?= e(query_url('/helpdesk/tickets/export', $query, ['page' => null])) ?>"><?= icon('download') ?> CSV</a><?php endif; ?>
         <?php if ($can('helpdesk.create')): ?><a class="btn btn-primary" href="/helpdesk/tickets/new"><?= icon('plus') ?> Neues Ticket</a><?php endif; ?>
     </div>
@@ -108,7 +111,7 @@ $canMerge = $can('helpdesk.merge');
     <div class="table-wrapper">
     <table class="table">
         <thead><tr>
-            <?php if ($canMerge): ?><th class="ticket-select"><input type="checkbox" data-hd-ticket-select-all aria-label="Alle Tickets auswählen"></th><?php endif; ?>
+            <?php if ($canMerge): ?><th class="ticket-select"><input type="checkbox" data-hd-ticket-select-all aria-label="Alle Tickets dieser Seite auswählen" title="Alle Tickets dieser Seite auswählen"></th><?php endif; ?>
             <th><?= sort_link($basePath, $query, 'number', 'Nummer') ?></th>
             <th><?= sort_link($basePath, $query, 'subject', 'Betreff') ?></th>
             <th><?= sort_link($basePath, $query, 'status', 'Status') ?></th>

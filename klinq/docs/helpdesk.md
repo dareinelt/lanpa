@@ -288,7 +288,7 @@ gelangen. Die Suche läuft live über die interne Schnittstelle `GET /internal/k
 
 ### Liste (`/helpdesk/tickets`)
 
-Ansichten *Meine*, *Meine Gruppe*, *Nicht zugewiesen*, *Alle offenen*, *SLA-kritisch*, *Gelöst*, *Alle*, dazu Volltext (Nummer, Betreff, Beschreibung, Melder), Filter nach Status, Priorität, Typ, Kategorie, Gruppe, Agent, Tag, Asset, Zeitraum; Sortierung nach Fälligkeit, Priorität, Aktualisierung, Nummer. Die zuletzt gewählte Sortierung (Spalte und Richtung) wird als Benutzerpräferenz in `users.ticket_sort`/`ticket_sort_dir` gespeichert – serverseitig, also unabhängig von PC oder Browser – und beim nächsten Öffnen der Liste wieder angewendet; ohne Wahl gilt *Aktualisiert, absteigend*. CSV-Export (`helpdesk.export`) respektiert die aktiven Filter. An den angemeldeten Agenten weitergeleitete Tickets sind bis zur Übernahme gelb hinterlegt und mit dem Badge **An Sie weitergeleitet** markiert (siehe „Ticket weiterleiten“). Offene Tickets, die noch kein Agent geöffnet hat (kein Verlaufseintrag `viewed`), erscheinen **fett** mit Akzentstreifen und leichter Akzentfläche (Legende unter der Tabelle); das Öffnen des Tickets durch einen Agenten hebt die Markierung auf. Bei weitergeleiteten Tickets hat die gelbe Weiterleitungsmarkierung Vorrang. Mit `helpdesk.merge` hat jede Zeile ein Auswahlkästchen; ab zwei gewählten Tickets erscheint neben **CSV** die Schaltfläche **„Zusammenführen“** (siehe „Mehrere Tickets zusammenführen“).
+Ansichten *Meine*, *Meine Gruppe*, *Nicht zugewiesen*, *Alle offenen*, *SLA-kritisch*, *Gelöst*, *Alle*, dazu Volltext (Nummer, Betreff, Beschreibung, Melder), Filter nach Status, Priorität, Typ, Kategorie, Gruppe, Agent, Tag, Asset, Zeitraum; Sortierung nach Fälligkeit, Priorität, Aktualisierung, Nummer. Die zuletzt gewählte Sortierung (Spalte und Richtung) wird als Benutzerpräferenz in `users.ticket_sort`/`ticket_sort_dir` gespeichert – serverseitig, also unabhängig von PC oder Browser – und beim nächsten Öffnen der Liste wieder angewendet; ohne Wahl gilt *Aktualisiert, absteigend*. CSV-Export (`helpdesk.export`) respektiert die aktiven Filter. An den angemeldeten Agenten weitergeleitete Tickets sind bis zur Übernahme gelb hinterlegt und mit dem Badge **An Sie weitergeleitet** markiert (siehe „Ticket weiterleiten“). Offene Tickets, die noch kein Agent geöffnet hat (kein Verlaufseintrag `viewed`), erscheinen **fett** mit Akzentstreifen und leichter Akzentfläche (Legende unter der Tabelle); das Öffnen des Tickets durch einen Agenten hebt die Markierung auf. Bei weitergeleiteten Tickets hat die gelbe Weiterleitungsmarkierung Vorrang. Mit `helpdesk.merge` hat jede Zeile ein Auswahlkästchen; die Auswahl bleibt über Seitenwechsel, Filter- und Ansichtswechsel hinweg im aktuellen Browser-Tab erhalten. Sobald mindestens ein Ticket markiert ist, lässt sich die Auswahl über **„Auswahl aufheben“** zurücksetzen; ab zwei gewählten Tickets erscheint zusätzlich neben **CSV** die Schaltfläche **„Zusammenführen“** (siehe „Mehrere Tickets zusammenführen“).
 
 ![Ticketliste mit Ansichten, Filtern und Sortierung](screenshots/helpdesk-tickets.png)
 
@@ -498,11 +498,20 @@ ein Overlay – wie beim Senden einer E-Mail.
 #### Mehrere Tickets zusammenführen (Sammelauswahl)
 
 In der Ticketliste (`/helpdesk/tickets`) hat jede Zeile ein Auswahlkästchen (Spalte vor der Nummer, mit
-„Alle auswählen“ im Kopf). Sobald **mehr als ein** Ticket ausgewählt ist, erscheint oben links neben **CSV** die
-Schaltfläche **„Zusammenführen“** mit der Anzahl der gewählten Tickets. Sie öffnet ein Overlay, in dem genau eines der
-ausgewählten Tickets als **Ziel** gewählt wird; die übrigen wandern per `TicketMergeService::mergeMany()` als Quellen
-in dieses Ticket. Der Grund ist fest **Duplikat**; die Info-E-Mail an den Melder wird nicht versendet. Bereits
-zusammengeführte Tickets sind nicht auswählbar, und einzelne Fehler (etwa ein inzwischen selbst zusammengeführtes
+„Alle Tickets dieser Seite auswählen“ im Kopf). Die Auswahl wird je angemeldetem Benutzer im `sessionStorage` des
+Browser-Tabs gespeichert (`klinq.helpdesk.mergeSelection.<userId>`) und bleibt daher über Seitenwechsel
+(Paginierung), Filter-, Such-, Sortier- und Ansichtswechsel hinweg erhalten – beim Zurückblättern sind die zuvor
+gesetzten Häkchen auf der jeweiligen Seite wieder aktiv, und „Alle Tickets dieser Seite auswählen“ schaltet nur die
+aktiven Zeilen der gerade angezeigten Seite, ohne Markierungen anderer Seiten zu verwerfen. Sobald mindestens ein Ticket
+ausgewählt ist, erscheint oben **„Auswahl aufheben“** (bei genau einem Ticket mit Zähler `(1)`), um die gesamte
+seitenübergreifende Auswahl zurückzusetzen; sobald **mehr als ein** Ticket ausgewählt ist, erscheint daneben die
+Schaltfläche **„Zusammenführen“** mit der Gesamtzahl der gewählten Tickets (auch wenn die aktuell angezeigte Seite
+keine Treffer enthält). Sie öffnet ein Overlay, in dem genau eines der ausgewählten Tickets als **Ziel** gewählt wird
+und einzelne Tickets bei Bedarf per `×` direkt aus der Auswahl entfernt werden können; die übrigen wandern per
+`TicketMergeService::mergeMany()` als Quellen in dieses Ticket, und beim Absenden wird die gespeicherte Auswahl
+geleert. Der Grund ist fest **Duplikat**; die Info-E-Mail an den Melder wird nicht versendet. Bereits
+zusammengeführte Tickets sind nicht auswählbar (und werden bei einem Seitenaufruf automatisch aus einer noch
+gespeicherten Auswahl entfernt), und einzelne Fehler (etwa ein inzwischen selbst zusammengeführtes
 Ticket) brechen die übrigen Zusammenführungen nicht ab – sie erscheinen als Warnhinweis. Das Ziel darf auch gelöst oder
 geschlossen sein und bleibt in diesem Status; nur stornierte Tickets sind als Ziel ausgeschlossen. Die Auswahlliste zeigt
 den Status jedes Tickets an. Technik: Route `POST /helpdesk/tickets/merge`

@@ -74,15 +74,6 @@ ob_start();
                 <?php endif; ?>
             <?php endforeach; ?>
         </nav>
-        <div class="sidebar-footer">
-            <form method="post" action="/logout">
-                <?= csrf_field() ?>
-                <button type="submit" class="btn btn-ghost btn-block">
-                    <?= icon('logout') ?>
-                    Abmelden
-                </button>
-            </form>
-        </div>
     </aside>
     <header class="topbar">
         <button type="button" class="topbar-menu-toggle" id="sidebar-toggle" aria-label="Navigation öffnen" aria-expanded="false" aria-controls="sidebar">

@@ -45,6 +45,8 @@ abstract class Controller
             'officeTileStatusMode' => Container::officeConfig()->tileStatusMode(),
         ];
         $shared += $this->ssoShared();
+        $shared['adLoginVisible'] = true;
+        $shared['adLoginSources'] = $this->adLoginSources();
         $shared['emergencyPlanVisible'] = Container::emergencyPlans()->canView($shared['ssoUser']);
         $shared['kaepDashboardVisible'] = $this->kaepActor(Request::fromGlobals()) !== null;
         $shared['orvantaReminders'] = $this->orvantaRemindersVisible($shared['ssoUser']);
@@ -52,12 +54,6 @@ abstract class Controller
         return Response::html(View::render($template, array_merge($shared, $data), $layout), $status);
     }
 
-    /**
-     * Erkannter Windows-Benutzer fuer den Seitenkopf und, falls keiner erkannt
-     * ist, der Link zur freiwilligen Windows-Anmeldung.
-     *
-     * @return array{ssoUser:?array<string,mixed>,ssoLoginUrl:string}
-     */
     /**
      * Terminerinnerungen aus Orvanta werden nur fuer berechtigte Exchange-Nutzer
      * in die Kopfzeilen-Mitteilungen eingeblendet.
@@ -80,24 +76,41 @@ abstract class Controller
         }
     }
 
+    /**
+     * Erkannter Windows- oder AD-Benutzer fuer den Seitenkopf und, falls keiner
+     * erkannt ist und Windows-SSO laeuft, der Link zur freiwilligen Anmeldung.
+     *
+     * @return array{ssoUser:?array<string,mixed>,ssoLoginUrl:string,ssoFake:bool}
+     */
     private function ssoShared(): array
     {
         try {
             $sso = Container::sso();
-            if (!$sso->isEnabled()) {
-                return ['ssoUser' => null, 'ssoLoginUrl' => ''];
-            }
-
             $request = Request::fromGlobals();
             $user = $sso->resolve($request);
             $uri = (string) ($request->server['REQUEST_URI'] ?? '/');
 
             return [
                 'ssoUser' => $user,
-                'ssoLoginUrl' => $user === null && !$sso->isFake() ? SsoAuth::loginUrl($uri) : '',
+                'ssoLoginUrl' => $sso->isEnabled() && $user === null && !$sso->isFake() ? SsoAuth::loginUrl($uri) : '',
+                'ssoFake' => $sso->isFake(),
             ];
         } catch (\Throwable) {
-            return ['ssoUser' => null, 'ssoLoginUrl' => ''];
+            return ['ssoUser' => null, 'ssoLoginUrl' => '', 'ssoFake' => false];
+        }
+    }
+
+    /**
+     * Aktive konfigurierte Identitaetsquellen fuer das AD-Anmeldefenster.
+     *
+     * @return list<array{id:int,key:string,label:string}>
+     */
+    private function adLoginSources(): array
+    {
+        try {
+            return Container::adLogin()->availableSources();
+        } catch (\Throwable) {
+            return [];
         }
     }
 

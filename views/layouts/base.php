@@ -21,6 +21,9 @@ $announcements = $announcements ?? [];
 $documentationEnabled = $documentationEnabled ?? false;
 $csrfToken = $csrfToken ?? '';
 $ssoUser = isset($ssoUser) && is_array($ssoUser) ? $ssoUser : null;
+$ssoFake = !empty($ssoFake);
+$adLoginVisible = !empty($adLoginVisible);
+$adLoginSources = isset($adLoginSources) && is_array($adLoginSources) ? $adLoginSources : [];
 $nonce = (string) ($GLOBALS['csp_nonce'] ?? '');
 $metaRefresh = isset($metaRefresh) && is_string($metaRefresh) ? $metaRefresh : '';
 $ssoLoginUrl = isset($ssoLoginUrl) && is_string($ssoLoginUrl) ? $ssoLoginUrl : '';
@@ -159,6 +162,9 @@ $ssoLoginUrl = isset($ssoLoginUrl) && is_string($ssoLoginUrl) ? $ssoLoginUrl : '
             <?php if (!empty($kaepDashboardVisible)) { ?>
                 <a href="/kaep-dashboard" target="_blank" rel="noopener">KAEP-Dashboard</a>
             <?php } ?>
+            <?php if ($adLoginVisible) { ?>
+                <a href="#abmelden" data-ad-login-open>Abmelden</a>
+            <?php } ?>
         </nav>
     </div>
 </footer>
@@ -266,6 +272,78 @@ $ssoLoginUrl = isset($ssoLoginUrl) && is_string($ssoLoginUrl) ? $ssoLoginUrl : '
         </form>
     </div>
 </div>
+
+<?php if ($adLoginVisible) {
+    $adCurrentName = $ssoUser !== null
+        ? (trim((string) ($ssoUser['display_name'] ?? '')) ?: (string) ($ssoUser['username'] ?? ''))
+        : '';
+    $adCurrentSource = $ssoUser !== null ? trim((string) ($ssoUser['source_label'] ?? '')) : '';
+    ?>
+    <div class="announcement-overlay"
+         data-ad-login-overlay
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="ad-login-overlay-title"
+         hidden>
+        <div class="announcement-overlay__box ad-login-overlay__box">
+            <h2 class="announcement-overlay__title" id="ad-login-overlay-title">Mit AD-Konto anmelden</h2>
+            <?php if ($adCurrentName !== '') { ?>
+                <p class="announcement-overlay__text">
+                    Aktuell angemeldet: <strong><?= Html::e($adCurrentName) ?></strong><?php if ($adCurrentSource !== '') { ?> (<?= Html::e($adCurrentSource) ?>)<?php } ?>.
+                </p>
+            <?php } else { ?>
+                <p class="announcement-overlay__text">
+                    Melden Sie sich mit Ihren Active-Directory-Zugangsdaten an.
+                </p>
+            <?php } ?>
+
+            <?php if ($ssoFake) { ?>
+                <p class="field__hint field__hint--error ad-login-overlay__notice">Im Testmodus (SSO_FAKE_USER) ist kein Benutzerwechsel möglich.</p>
+                <div class="announcement-overlay__actions ad-login-overlay__actions">
+                    <button type="button" class="button button--ghost" data-ad-login-cancel>Schließen</button>
+                </div>
+            <?php } elseif ($adLoginSources === []) { ?>
+                <p class="field__hint field__hint--error ad-login-overlay__notice">Es ist derzeit keine aktive Identitätsquelle konfiguriert.</p>
+                <p class="field__hint field__hint--error ad-login-overlay__error" data-ad-login-error hidden role="alert"></p>
+                <div class="announcement-overlay__actions ad-login-overlay__actions">
+                    <?php if ($ssoUser !== null) { ?>
+                        <button type="button" class="button button--danger ad-login-overlay__logout" data-ad-login-logout>Abmelden</button>
+                    <?php } ?>
+                    <button type="button" class="button button--ghost" data-ad-login-cancel>Schließen</button>
+                </div>
+            <?php } else { ?>
+                <form class="ad-login-overlay__form" data-ad-login-form novalidate>
+                    <div class="field">
+                        <label for="ad-login-source">Identitätsquelle</label>
+                        <select id="ad-login-source" name="source_id">
+                            <?php foreach ($adLoginSources as $adSource) {
+                                $selected = $ssoUser !== null && (int) ($ssoUser['source_id'] ?? -1) === (int) $adSource['id'];
+                                ?>
+                                <option value="<?= (int) $adSource['id'] ?>"<?= $selected ? ' selected' : '' ?>><?= Html::e((string) $adSource['label']) ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="ad-login-username">Benutzername</label>
+                        <input type="text" id="ad-login-username" name="username" autocomplete="username" maxlength="128" placeholder="z. B. m.mustermann" required>
+                    </div>
+                    <div class="field">
+                        <label for="ad-login-password">Passwort</label>
+                        <input type="password" id="ad-login-password" name="password" autocomplete="current-password" maxlength="256" required>
+                    </div>
+                    <p class="field__hint field__hint--error ad-login-overlay__error" data-ad-login-error hidden role="alert"></p>
+                    <div class="announcement-overlay__actions ad-login-overlay__actions">
+                        <?php if ($ssoUser !== null) { ?>
+                            <button type="button" class="button button--ghost ad-login-overlay__logout" data-ad-login-logout>Nur abmelden</button>
+                        <?php } ?>
+                        <button type="button" class="button button--ghost" data-ad-login-cancel>Abbrechen</button>
+                        <button type="submit" class="button button--primary" data-ad-login-submit>Anmelden</button>
+                    </div>
+                </form>
+            <?php } ?>
+        </div>
+    </div>
+<?php } ?>
 
 <script src="/assets/js/app.js?v=<?= Html::e($assetVersion) ?>" defer></script>
 <?php if (!empty($orvantaReminders)) { ?>

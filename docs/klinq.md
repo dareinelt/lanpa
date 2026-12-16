@@ -113,6 +113,12 @@ auf dem Host des Intranets (Same-Origin). Der `auth`-Container entfernt beim
 Weiterleiten den Unterpfad `/klinq`; KLINQ ergänzt ihn über
 `KLINQ_BASE_PATH=/klinq` wieder in seinen Antworten.
 
+**Abmelden und Benutzerwechsel:** KLINQ zeigt keine eigene „Abmelden“-Schaltfläche
+mehr, da `/klinq/login` über den `auth`-Proxy sofort wieder per Intranet-SSO
+anmeldet. Zum Abmelden oder zum Anmelden mit einem anderen AD-Konto dient der
+Link **Abmelden** in der Fußzeile der Intranet-Startseite; dabei wird auch die
+KLINQ-Sitzung beendet.
+
 ---
 
 ## 3. Berechtigungen über AD-Gruppen

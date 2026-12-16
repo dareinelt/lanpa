@@ -31,6 +31,7 @@ use App\Repositories\TlsCertificateRepository;
 use App\Security\Auth;
 use App\Security\SecretBox;
 use App\Security\SsoAuth;
+use App\Services\AdLoginService;
 use App\Services\AdSyncService;
 use App\Services\ActivationNumberService;
 use App\Services\AdminGroupService;
@@ -1111,6 +1112,18 @@ final class Container
                 self::adGroupRepository(),
                 self::identitySourceRepository(),
                 (string) self::settings()->ldapConfig()['label']
+            )
+        );
+    }
+
+    public static function adLogin(): AdLoginService
+    {
+        return self::make(
+            AdLoginService::class,
+            static fn (): AdLoginService => new AdLoginService(
+                self::identitySources(),
+                self::sso(),
+                self::auth()
             )
         );
     }

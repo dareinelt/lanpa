@@ -161,6 +161,16 @@ final class SmsCodeService
     }
 
     /**
+     * Verwirft laufende SMS-Codes und bestehende Freischaltungen (z. B. beim
+     * Abmelden oder Benutzerwechsel).
+     */
+    public static function clearSession(): void
+    {
+        Session::forget(self::SESSION_KEY);
+        Session::forget(self::VERIFIED_KEY);
+    }
+
+    /**
      * Liefert das geschuetzte interne Navigationselement, dessen Pfad mit dem
      * angeforderten Pfad uebereinstimmt, oder null. Dient der serverseitigen
      * Zugriffssperre fuer interne Elemente (z. B. /telefonliste).

@@ -415,6 +415,221 @@
         }
     }
 
+    function initAdLogin() {
+        var overlay = document.querySelector('[data-ad-login-overlay]');
+        if (!overlay) {
+            return;
+        }
+
+        var triggers = document.querySelectorAll('[data-ad-login-open]');
+        var form = overlay.querySelector('[data-ad-login-form]');
+        var sourceSelect = overlay.querySelector('#ad-login-source');
+        var usernameInput = overlay.querySelector('#ad-login-username');
+        var passwordInput = overlay.querySelector('#ad-login-password');
+        var errorEl = overlay.querySelector('[data-ad-login-error]');
+        var submitBtn = overlay.querySelector('[data-ad-login-submit]');
+        var logoutBtn = overlay.querySelector('[data-ad-login-logout]');
+        var cancelBtns = overlay.querySelectorAll('[data-ad-login-cancel]');
+        var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        var lastTrigger = null;
+        var busy = false;
+        var defaultSubmitLabel = submitBtn ? submitBtn.textContent : 'Anmelden';
+
+        function csrfToken() {
+            return csrfMeta ? (csrfMeta.getAttribute('content') || '') : '';
+        }
+
+        function setError(message) {
+            if (!errorEl) {
+                return;
+            }
+            if (message) {
+                errorEl.textContent = message;
+                errorEl.hidden = false;
+            } else {
+                errorEl.textContent = '';
+                errorEl.hidden = true;
+            }
+        }
+
+        function setBusy(state, submitLabel) {
+            busy = state;
+            if (submitBtn) {
+                submitBtn.disabled = state;
+                submitBtn.textContent = state && submitLabel ? submitLabel : defaultSubmitLabel;
+            }
+            if (logoutBtn) {
+                logoutBtn.disabled = state;
+            }
+            Array.prototype.forEach.call(cancelBtns, function (btn) {
+                btn.disabled = state;
+            });
+        }
+
+        function open(trigger) {
+            lastTrigger = trigger || null;
+            setError('');
+            if (passwordInput) {
+                passwordInput.value = '';
+            }
+            overlay.hidden = false;
+            document.body.classList.add('has-announcement-overlay');
+            if (usernameInput) {
+                usernameInput.focus();
+            } else if (cancelBtns.length > 0) {
+                cancelBtns[0].focus();
+            }
+        }
+
+        function close() {
+            if (busy) {
+                return;
+            }
+            overlay.hidden = true;
+            document.body.classList.remove('has-announcement-overlay');
+            setError('');
+            if (passwordInput) {
+                passwordInput.value = '';
+            }
+            if (lastTrigger) {
+                lastTrigger.focus();
+                lastTrigger = null;
+            }
+        }
+
+        Array.prototype.forEach.call(triggers, function (trigger) {
+            trigger.addEventListener('click', function (event) {
+                event.preventDefault();
+                open(trigger);
+            });
+        });
+
+        Array.prototype.forEach.call(cancelBtns, function (btn) {
+            btn.addEventListener('click', function () {
+                close();
+            });
+        });
+
+        overlay.addEventListener('click', function (event) {
+            if (event.target === overlay) {
+                close();
+            }
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !overlay.hidden) {
+                event.preventDefault();
+                close();
+            }
+        });
+
+        if (form) {
+            form.addEventListener('submit', function (event) {
+                event.preventDefault();
+                if (busy) {
+                    return;
+                }
+
+                var username = usernameInput ? usernameInput.value.trim() : '';
+                var password = passwordInput ? passwordInput.value : '';
+                if (!username || !password) {
+                    setError('Bitte Benutzername und Passwort eingeben.');
+                    if (!username && usernameInput) {
+                        usernameInput.focus();
+                    } else if (passwordInput) {
+                        passwordInput.focus();
+                    }
+                    return;
+                }
+
+                setError('');
+                setBusy(true, 'Anmelden …');
+
+                var body = new URLSearchParams();
+                body.set('_token', csrfToken());
+                body.set('source_id', sourceSelect ? sourceSelect.value : '0');
+                body.set('username', username);
+                body.set('password', password);
+
+                fetch('/api/sso/anmelden', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: body.toString()
+                })
+                    .then(function (response) {
+                        return response.json().catch(function () {
+                            return {};
+                        }).then(function (data) {
+                            return { ok: response.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (result.ok && result.data && result.data.status === 'success') {
+                            window.location.assign('/');
+                            return;
+                        }
+                        setBusy(false);
+                        setError((result.data && result.data.message) || 'Anmeldung fehlgeschlagen.');
+                        if (passwordInput) {
+                            passwordInput.value = '';
+                            passwordInput.focus();
+                        }
+                    })
+                    .catch(function () {
+                        setBusy(false);
+                        setError('Die Anmeldung konnte nicht durchgeführt werden. Bitte erneut versuchen.');
+                    });
+            });
+        }
+
+        if (logoutBtn) {
+            logoutBtn.addEventListener('click', function () {
+                if (busy) {
+                    return;
+                }
+
+                setError('');
+                setBusy(true);
+
+                var body = new URLSearchParams();
+                body.set('_token', csrfToken());
+
+                fetch('/api/sso/abmelden', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: body.toString()
+                })
+                    .then(function (response) {
+                        return response.json().catch(function () {
+                            return {};
+                        }).then(function (data) {
+                            return { ok: response.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (result.ok && result.data && result.data.status === 'success') {
+                            window.location.assign('/');
+                            return;
+                        }
+                        setBusy(false);
+                        setError((result.data && result.data.message) || 'Abmeldung fehlgeschlagen.');
+                    })
+                    .catch(function () {
+                        setBusy(false);
+                        setError('Die Abmeldung konnte nicht durchgeführt werden. Bitte erneut versuchen.');
+                    });
+            });
+        }
+    }
+
     // Theme sofort setzen, damit es keinen Farbsprung gibt.
     applyMode(readMode());
 
@@ -426,5 +641,6 @@
         initAnnouncements();
         initAnnouncementMenu();
         initNavToggle();
+        initAdLogin();
     });
 })();

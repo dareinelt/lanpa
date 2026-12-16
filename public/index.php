@@ -135,6 +135,8 @@ $router->group([$requireUnlocked, $ssoAttempt], static function (Router $router)
     $router->post('/api/alarm', [AlarmTriggerController::class, 'store']);
     $router->post('/api/sms-code/send', [SmsCodeController::class, 'send']);
     $router->post('/api/sms-code/verify', [SmsCodeController::class, 'verify']);
+    $router->post('/api/sso/anmelden', [SsoController::class, 'adLogin']);
+    $router->post('/api/sso/abmelden', [SsoController::class, 'logout']);
     $router->get('/logo', [LogoController::class, 'show']);
     $router->get('/logo-komplett', [LogoController::class, 'showComplete']);
     $router->get('/hintergrundbild', [BackgroundImageController::class, 'show']);

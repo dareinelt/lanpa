@@ -1555,3 +1555,63 @@ code {
 .sms-overlay__form .field__hint--error[hidden] {
     display: none;
 }
+
+/* Manuelle AD-Anmeldung ueber den Abmelden-Link in der Fusszeile */
+.ad-login-overlay__box {
+    max-width: 28rem;
+}
+
+.ad-login-overlay__form {
+    margin-top: 1.25rem;
+}
+
+.ad-login-overlay__form .field {
+    margin-bottom: 1rem;
+}
+
+.ad-login-overlay__form label {
+    display: block;
+    margin-bottom: .4rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.ad-login-overlay__form select,
+.ad-login-overlay__form input[type="text"],
+.ad-login-overlay__form input[type="password"] {
+    width: 100%;
+    padding: .6rem .75rem;
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+}
+
+.ad-login-overlay__form select:focus,
+.ad-login-overlay__form input[type="text"]:focus,
+.ad-login-overlay__form input[type="password"]:focus {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 0;
+    border-color: transparent;
+}
+
+.ad-login-overlay__notice,
+.ad-login-overlay__error {
+    margin: .5rem 0 0;
+    font-size: .85rem;
+    color: var(--color-accent);
+}
+
+.ad-login-overlay__error[hidden] {
+    display: none;
+}
+
+.ad-login-overlay__actions {
+    gap: .5rem;
+    flex-wrap: wrap;
+}
+
+.ad-login-overlay__logout {
+    margin-right: auto;
+}

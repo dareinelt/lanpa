@@ -72,7 +72,9 @@ final class SsoAuth
 
     /**
      * Liefert den angemeldeten Windows-Nutzer oder null, wenn keine (gueltige)
-     * SSO-Authentifizierung vorliegt.
+     * SSO-Authentifizierung vorliegt. Eine manuelle AD-Anmeldung ueber das
+     * Anmeldefenster der Startseite gilt auch dann, wenn Windows-SSO deaktiviert
+     * ist.
      *
      * @return SsoUser|null
      */
@@ -84,10 +86,36 @@ final class SsoAuth
         }
 
         if (!$this->isEnabled()) {
-            return null;
+            return $this->resolveManualSession();
         }
 
         return $this->resolveHeader($request) ?? $this->resolveSession();
+    }
+
+    /**
+     * Loest einen bereits authentifizierten AD-Benutzer innerhalb einer
+     * konkreten Identitaetsquelle gegen das lokale Telefonbuch auf.
+     *
+     * @return SsoUser|null
+     */
+    public function resolveIdentity(string $username, string $sourceKey = ''): ?array
+    {
+        $normalized = self::normalizeUsername($username);
+        if ($normalized === null) {
+            return null;
+        }
+
+        $source = $this->source($sourceKey);
+        if ($source === null) {
+            return null;
+        }
+
+        $user = $this->phonebook->findBySamAccountName($normalized, $source['id']);
+        if ($user === null) {
+            return null;
+        }
+
+        return $this->buildUser($user, $normalized, [], false, $source);
     }
 
     /**
@@ -126,18 +154,19 @@ final class SsoAuth
     }
 
     /**
-     * Merkt sich die erkannte Windows-Anmeldung in der Sitzung (neue
+     * Merkt sich die erkannte Windows- oder AD-Anmeldung in der Sitzung (neue
      * Sitzungs-ID gegen Session-Fixation).
      *
      * @param SsoUser $user
      */
-    public function remember(array $user): void
+    public function remember(array $user, bool $manual = false): void
     {
         Session::regenerate();
         Session::put(self::SESSION_KEY, [
             'username' => (string) $user['username'],
             'source_key' => (string) $user['source_key'],
             'at' => time(),
+            'manual' => $manual,
         ]);
         Session::forget(self::ATTEMPT_KEY);
     }
@@ -197,6 +226,22 @@ final class SsoAuth
         }
 
         return $target;
+    }
+
+    /**
+     * Manuelle AD-Anmeldung aus der Sitzung, wenn automatisches Windows-SSO
+     * abgeschaltet ist.
+     *
+     * @return SsoUser|null
+     */
+    private function resolveManualSession(): ?array
+    {
+        $data = Session::get(self::SESSION_KEY);
+        if (!is_array($data) || empty($data['manual'])) {
+            return null;
+        }
+
+        return $this->resolveSession();
     }
 
     /**

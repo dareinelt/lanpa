@@ -212,6 +212,15 @@ final class Auth
     }
 
     /**
+     * Entfernt die gespeicherte Admin-Sitzung, ohne Sitzungs-ID oder CSRF-Token
+     * erneut zu rotieren (fuer gebuendelte Benutzerwechsel).
+     */
+    public function clearSession(): void
+    {
+        $this->expire();
+    }
+
+    /**
      * Beendet nur die Admin-Anmeldung (Leerlauf, Konto/Gruppe ungueltig).
      * CSRF-Token und Sitzungs-ID bleiben erhalten: Die Sitzung traegt auch
      * Windows-Anmeldung und offene Seiten (z. B. Orvanta), deren Formulare

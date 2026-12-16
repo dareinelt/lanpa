@@ -401,6 +401,7 @@ keine beliebige Adresse in das Stylesheet schreiben.
 * Kerberos-Aushandlung, Keytab, `mod_auth_gssapi` in KLINQ-eigenen Konfigurationen.
 * AD-Join und LDAP-Bindung für die Anmeldung.
 * Eigene SSO- und Trust-Header-Auswertung zur Anmeldung.
+* Die „Abmelden“-Schaltfläche in der Seitenleiste von KLINQ (`klinq/resources/views/partials/app_layout.php`), da `/klinq/login` über den Proxy sofort wieder über `/klinq-starten` anmeldet. Abmeldung und Benutzerwechsel erfolgen stattdessen über den Fußzeilen-Link „Abmelden“ der Intranet-Startseite (`POST /api/sso/anmelden` / `POST /api/sso/abmelden`), der zugleich das KLINQ-Sitzungscookie (`ASSETSESSID`) entfernt.
 * Die lokale Anmeldemaske bleibt als Notweg vorhanden, wird im Intranetbetrieb
   aber über den Proxy auf `/klinq-starten` umgeleitet
   (`RewriteRule ^/klinq/login/?$ …/klinq-starten [R=302,QSA,L]`, siehe 12.1).

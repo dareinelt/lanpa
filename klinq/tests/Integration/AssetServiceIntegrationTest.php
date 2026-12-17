@@ -13,6 +13,7 @@ use App\Repositories\AssetHistoryRepository;
 use App\Repositories\AssetRepository;
 use App\Repositories\AssetTypeRepository;
 use App\Repositories\AuditLogRepository;
+use App\Repositories\DocumentRepository;
 use App\Repositories\EmployeeRepository;
 use App\Security\CurrentUser;
 use App\Services\AssetService;
@@ -22,9 +23,10 @@ use Tests\Support\DatabaseTestCase;
 
 final class AssetServiceIntegrationTest extends DatabaseTestCase
 {
-    private function loginAs(string $role): void
+    /** @param array<int,string> $groups */
+    private function loginAs(string $role, array $groups = []): void
     {
-        $this->c->get(CurrentUser::class)->login(['id' => 1, 'username' => 'tester', 'display_name' => 'Test User', 'role' => $role]);
+        $this->c->get(CurrentUser::class)->login(['id' => 1, 'username' => 'tester', 'display_name' => 'Test User', 'role' => $role, 'groups' => $groups]);
     }
 
     private function typeId(string $code): string
@@ -280,6 +282,64 @@ final class AssetServiceIntegrationTest extends DatabaseTestCase
         $this->loginAs('assetmanagement');
         $svc->changeStatus($id, $row, 'retired');
         $this->assertSame('retired', $assets->find($id)['status_code']);
+    }
+
+    public function testDeleteRequiresPermissionAndRemovesAssetWithHistoryAndDocuments(): void
+    {
+        $this->loginAs('admin');
+        $svc = $this->c->get(AssetService::class);
+        $assets = $this->c->get(AssetRepository::class);
+        $history = $this->c->get(AssetHistoryRepository::class);
+        $documents = $this->c->get(DocumentRepository::class);
+        $id = $svc->create($this->pcInput())['id'];
+        $docId = $documents->create([
+            'entity_type' => 'asset',
+            'entity_id' => $id,
+            'document_type' => 'other',
+            'original_name' => 'beleg.txt',
+            'stored_name' => '2026/01/00000000-0000-4000-8000-000000000001.txt',
+            'mime_type' => 'text/plain',
+            'size_bytes' => 5,
+        ]);
+        $this->assertNotNull($assets->find($id));
+        $this->assertNotEmpty($history->forAsset($id));
+
+        $this->loginAs('assetmanagement');
+        $this->assertThrows(ForbiddenException::class, fn () => $svc->delete($id));
+
+        $this->loginAs('assetmanagement', ['asset_loeschen']);
+        $svc->delete($id);
+        $this->assertNull($assets->find($id));
+        $this->assertSame([], $history->forAsset($id));
+        $this->assertNull($documents->find($docId));
+        $audit = array_values(array_filter(
+            $this->c->get(AuditLogRepository::class)->forObject('asset', $id),
+            static fn ($a) => $a['action'] === 'delete'
+        ));
+        $this->assertCount(1, $audit);
+    }
+
+    public function testDeleteIsBlockedByMovementsAndLinkedTickets(): void
+    {
+        $this->loginAs('admin');
+        $svc = $this->c->get(AssetService::class);
+        $assets = $this->c->get(AssetRepository::class);
+        $id = $svc->create($this->pcInput())['id'];
+
+        $this->pdo->prepare("INSERT INTO movements (type, status, asset_id, movement_date) VALUES ('checkout', 'cancelled', ?, '2026-01-01')")->execute([$id]);
+        $this->assertThrows(ValidationException::class, fn () => $svc->delete($id), 'Bewegungen');
+        $this->assertNotNull($assets->find($id));
+
+        $this->pdo->prepare('DELETE FROM movements WHERE asset_id = ?')->execute([$id]);
+        $typeId = (int) $this->pdo->query('SELECT id FROM ticket_types ORDER BY id LIMIT 1')->fetchColumn();
+        $statusId = (int) $this->pdo->query('SELECT id FROM ticket_statuses ORDER BY id LIMIT 1')->fetchColumn();
+        $priorityId = (int) $this->pdo->query('SELECT id FROM ticket_priorities ORDER BY id LIMIT 1')->fetchColumn();
+        $this->pdo->prepare('INSERT INTO tickets (number, subject, description, ticket_type_id, status_id, priority_id) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute(['HD-TEST-' . $id, 'Test', 'Test', $typeId, $statusId, $priorityId]);
+        $ticketId = (int) $this->pdo->lastInsertId();
+        $this->pdo->prepare('INSERT INTO ticket_assets (ticket_id, asset_id) VALUES (?, ?)')->execute([$ticketId, $id]);
+        $this->assertThrows(ValidationException::class, fn () => $svc->delete($id), 'Tickets');
+        $this->assertNotNull($assets->find($id));
     }
 
     public function testGlobalSearchFindsAssetsBySerialAndResolvesExactNumber(): void

@@ -7,5 +7,6 @@ INSERT INTO permission_groups (name, label) VALUES
     ('ticketaufruf', 'Darf Ticketaufruf auswerten'),
     ('ticket_loeschen', 'Darf Tickets löschen'),
     ('ticket_stornieren', 'Darf Tickets stornieren'),
+    ('asset_loeschen', 'Darf Assets löschen'),
     ('lieferanten', 'Darf Lieferanten anlegen')
 ON DUPLICATE KEY UPDATE label = VALUES(label);

@@ -134,6 +134,7 @@ selbst liegt in der `settings`-Tabelle des Intranets.
 | Help-Desk-Leitung | Rolle `helpdesk_lead` |
 | Help-Desk-Agenten | Rolle `helpdesk_agent` |
 | Asset-Management | Rolle `assetmanagement` und Berechtigungsgruppe `assetmanagement` |
+| Asset löschen | Berechtigungsgruppe `asset_loeschen` |
 | Statistiken (Auswertungen) | Berechtigungsgruppe `statistik` |
 | Ticketaufruf (Verlauf) | Berechtigungsgruppe `ticketaufruf` |
 | Ticket löschen | Berechtigungsgruppe `ticket_loeschen` |
@@ -151,8 +152,13 @@ Regeln:
   (oder eine Leitung) in dieser Gruppe darf daher auch Assets, Standorte, Hersteller
   und Artikel pflegen.
 * Berechtigungsgruppen (Statistiken, Ticketaufruf, Ticket löschen, Ticket
-  stornieren, Aufgabenverteilung, Help-Desk-Vorlagen, Lieferanten anlegen) sind unabhängig von der Rolle und werden
+  stornieren, Aufgabenverteilung, Help-Desk-Vorlagen, Assets löschen, Lieferanten anlegen) sind unabhängig von der Rolle und werden
   zusätzlich vergeben.
+* **Assets löschen:** Mitglieder der Gruppe „Assets löschen“ (`asset_loeschen`)
+  dürfen Assets in der KLINQ-Assetverwaltung unwiderruflich löschen (`assets.delete`).
+  Assets mit Bewegungen oder verknüpften Help-Desk-Tickets sind davon ausgenommen.
+  Ohne diese Gruppe und ohne Admin-Rolle ist das Löschen für alle anderen Rollen
+  gesperrt.
 * **Lieferanten anlegen:** Mitglieder der Gruppe „Lieferanten anlegen“ (`lieferanten`)
   dürfen Lieferanten unter **Assetverwaltung → Einkauf → Lieferanten** anlegen,
   bearbeiten und deaktivieren (`suppliers.view`, `suppliers.manage`), ohne dafür

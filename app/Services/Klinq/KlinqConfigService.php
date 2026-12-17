@@ -99,6 +99,14 @@ final class KlinqConfigService
             'permission' => 'assetmanagement',
             'area' => 'assets',
         ],
+        'klinq_asset_delete_groups' => [
+            // Eigene Berechtigungsgruppe ohne Rolle: erlaubt das Loeschen von Assets
+            // (assets.delete), z. B. fuer Assetmanagement, Lager oder Help-Desk-Agenten.
+            'label' => 'Asset löschen',
+            'role' => '',
+            'permission' => 'asset_loeschen',
+            'area' => 'assets',
+        ],
         'klinq_statistics_groups' => [
             'label' => 'Statistiken (Auswertungen)',
             'role' => '',

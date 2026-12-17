@@ -197,6 +197,22 @@ final class AssetController extends BaseController
         return $this->redirect('/assets/' . $id . '#history');
     }
 
+    public function delete(Request $request): Response
+    {
+        $id = $request->paramInt('id');
+        $row = $this->findOrFail($this->assets->find($id), 'Asset nicht gefunden');
+        try {
+            $this->service->delete($id, $row);
+        } catch (ValidationException $e) {
+            $this->flash('error', implode(' ', $e->errors()));
+
+            return $this->redirect('/assets/' . $id);
+        }
+        $this->flash('success', 'Asset ' . AssetService::label($row) . ' wurde gelöscht.');
+
+        return $this->redirect('/assets');
+    }
+
     /** JSON-Suche für Auswahlfelder und Scanner (Inventarnummer, Seriennummer, Bezeichnung). */
     public function search(Request $request): Response
     {

@@ -416,7 +416,7 @@ KLINQ) bleibt unverändert; sie ist keine Anmeldefunktion.
 
 ### 8.1 Zuordnung im Intranet
 
-`KlinqConfigService::GROUP_KEYS` verbindet zwölf Einstellungen mit Rolle,
+`KlinqConfigService::GROUP_KEYS` verbindet dreizehn Einstellungen mit Rolle,
 Berechtigungsgruppe und Bereich:
 
 | Einstellung | Bezeichnung im Formular | Rolle | Berechtigung | Bereich |
@@ -426,6 +426,7 @@ Berechtigungsgruppe und Bereich:
 | `klinq_helpdesk_lead_groups` | Help-Desk-Leitung | `helpdesk_lead` | – | `helpdesk` |
 | `klinq_helpdesk_agent_groups` | Help-Desk-Agenten | `helpdesk_agent` | – | `helpdesk` |
 | `klinq_asset_groups` | Asset-Management | `assetmanagement` | `assetmanagement` | `assets` |
+| `klinq_asset_delete_groups` | Asset löschen | – | `asset_loeschen` | `assets` |
 | `klinq_statistics_groups` | Statistiken (Auswertungen) | – | `statistik` | `statistics` |
 | `klinq_ticket_history_groups` | Ticketaufruf (Verlauf) | – | `ticketaufruf` | `tickets` |
 | `klinq_ticket_delete_groups` | Ticket löschen | – | `ticket_loeschen` | `helpdesk` |
@@ -443,6 +444,11 @@ zur Verfügung.
 Berechtigungsgruppe mit denselben Rechten. Gewinnt eine höhere Rolle (z. B.
 `helpdesk_agent`), bleiben so die Rechte des Asset-Managements (u. a.
 `locations.manage`, `manufacturers.manage`, `articles.manage`) erhalten.
+
+`klinq_asset_delete_groups` vergibt gezielt `assets.delete` über die
+Berechtigungsgruppe `asset_loeschen` („Darf Assets löschen“). Ohne diese Gruppe –
+und ohne Admin-Rolle – stehen Assets nicht zum Löschen zur Verfügung; das gilt
+auch für Assetmanagement, Lager, Einkauf und Help-Desk-Rollen.
 
 `klinq_task_assignment_groups` steuert die Aufgabenverteilung im Help Desk.
 Mitglieder dieser AD-Gruppen erhalten `helpdesk.tasks.assign` und dürfen damit
@@ -490,7 +496,7 @@ Weitere Einstellungen:
 1. AD-Gruppen normalisieren (Leerraum entfernen, Kleinschreibung) und in einer
    Menge ablegen. Groß-/Kleinschreibung spielt damit keine Rolle.
 2. Start mit `klinq_default_role`.
-3. Für jede der zwölf Zuordnungen in der Reihenfolge aus 8.1: Ist mindestens
+3. Für jede der dreizehn Zuordnungen in der Reihenfolge aus 8.1: Ist mindestens
    eine konfigurierte Gruppe in der Menge enthalten, gilt der Eintrag als
    Treffer (`matched`) – **die erste genannte Gruppe je Feld genügt**.
    * Rolle: übernehmen, wenn ihr Gewicht höher ist als das der aktuellen Rolle.
@@ -588,7 +594,7 @@ Zeigt:
 
 ### 9.2 Berechtigungen
 
-Formular mit zwölf Gruppenfeldern, Rollenauswahl und Schalter für
+Formular mit dreizehn Gruppenfeldern, Rollenauswahl und Schalter für
 `/stoerung`. Nach dem Speichern zeigt die Seite je Feld die aufgelösten
 Bereiche und Rollen, damit Fehlkonfigurationen sichtbar werden.
 

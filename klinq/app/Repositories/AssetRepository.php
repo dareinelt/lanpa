@@ -184,6 +184,23 @@ final class AssetRepository extends BaseRepository
         );
     }
 
+    /**
+     * Prüft, ob Bestandsdaten das Löschen eines Assets per RESTRICT blockieren.
+     * @return array{movements:int,tickets:int}
+     */
+    public function deleteBlockers(int $assetId): array
+    {
+        return [
+            'movements' => (int) $this->fetchValue('SELECT COUNT(*) FROM movements WHERE asset_id = :id', ['id' => $assetId]),
+            'tickets' => (int) $this->fetchValue('SELECT COUNT(*) FROM ticket_assets WHERE asset_id = :id', ['id' => $assetId]),
+        ];
+    }
+
+    public function delete(int $id): int
+    {
+        return $this->execute('DELETE FROM assets WHERE id = ?', [$id]);
+    }
+
     /** @param array<string,mixed> $data */
     public function create(array $data): int
     {

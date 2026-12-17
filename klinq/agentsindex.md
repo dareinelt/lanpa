@@ -363,7 +363,9 @@ Help-Desk-Rollen; das Zuweisen an einen bestimmten Agenten (`helpdesk.tasks.assi
 KLINQ → Zugriff als `klinq_task_assignment_groups` gepflegt. Die Gruppe „Asset-Management“
 (`assetmanagement`) trägt dieselben Rechte wie die gleichnamige Rolle; das Intranet übergibt sie für Mitglieder
 der AD-Gruppe `klinq_asset_groups` zusätzlich, damit z. B. ein Help-Desk-Agent auch Standorte, Hersteller
-und Artikel pflegen darf (sonst gewänne nur die höhere Agentenrolle). Die Gruppe „Darf Help-Desk-Vorlagen
+und Artikel pflegen darf (sonst gewänne nur die höhere Agentenrolle). Die Gruppe „Darf Assets löschen“
+(`asset_loeschen`, AD-Gruppe `klinq_asset_delete_groups`) vergibt `assets.delete`; Admins haben das Recht
+über ihre Rolle, alle anderen Rollen benötigen die Gruppe. Die Gruppe „Darf Help-Desk-Vorlagen
 anlegen“ (`vorlagen`, AD-Gruppe `klinq_template_groups`) vergibt `helpdesk.templates`: Mitglieder erhalten das
 Navigationselement **Help-Desk-Administration** mit ausschließlich dem Reiter **Vorlagen** und legen dort
 Vorlagen an, die per `ticket_templates.is_shared` entweder für alle Agenten oder nur für sie selbst gelten;
@@ -380,7 +382,8 @@ Rollen (`users.role_override = 1`, Referenz `users.sso_role_id`) bleiben bei sp�
 erhalten (Migration `047_local_user_overrides_and_supplier_group.sql`).
 Die Gruppendatensätze legen die Migrationen
 `033_permission_groups_defaults.sql`, `034_permission_group_assetmanagement.sql`,
-`041_helpdesk_template_scope.sql` und `047_local_user_overrides_and_supplier_group.sql` an (zusätzlich zu den Seedern); fehlt dennoch eine in
+`041_helpdesk_template_scope.sql`, `047_local_user_overrides_and_supplier_group.sql` und
+`052_permission_group_asset_delete.sql` an (zusätzlich zu den Seedern); fehlt dennoch eine in
 `config/permissions.php` bekannte Gruppe, legt `LanpaUserService` sie bei der Intranet-Anmeldung an
 (Warnung im Log), statt die übergebene Gruppe zu verwerfen.
 

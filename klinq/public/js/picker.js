@@ -69,8 +69,10 @@
             }
             results.innerHTML = items.map(function (item, i) {
                 const sub = item.meta || item.path || (item.type ? item.type : "");
-                return '<li role="option" aria-selected="' + (i === active) + '"><button type="button" class="' + (i === active ? "is-active" : "") + '" data-index="' + i + '">'
-                    + '<span>' + escapeHtml(item.label || item.name) + '</span>'
+                const depth = Math.max(0, Math.min(parseInt(item.depth, 10) || 0, 8));
+                const itemClass = (i === active ? "is-active" : "") + (depth > 0 ? " picker-depth-" + depth : "");
+                return '<li role="option" aria-selected="' + (i === active) + '"><button type="button" class="' + itemClass + '" data-index="' + i + '">'
+                    + '<span>' + escapeHtml((depth > 0 ? "↳ " : "") + (item.label || item.name)) + '</span>'
                     + (sub ? '<span class="result-meta">' + escapeHtml(sub) + '</span>' : "")
                     + '</button></li>';
             }).join("") + (canCreate() ? createItemHtml(active === items.length) : "");

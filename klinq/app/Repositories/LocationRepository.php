@@ -77,7 +77,7 @@ final class LocationRepository extends BaseRepository
     public function search(string $term, int $limit = 20, bool $onlyActive = true): array
     {
         return $this->fetchAll(
-            'SELECT id, name, type, full_path, code FROM locations WHERE (name LIKE :q OR full_path LIKE :q OR code LIKE :q)'
+            'SELECT id, name, type, full_path, code, depth, keywords FROM locations WHERE (name LIKE :q OR full_path LIKE :q OR code LIKE :q OR keywords LIKE :q)'
             . ($onlyActive ? ' AND is_active = 1' : '') . " ORDER BY full_path LIMIT {$limit}",
             ['q' => $this->like($term)]
         );

@@ -2,7 +2,7 @@
  * Standortbaum (/locations): Ein-/Ausklappen, Suche und Verschieben per Drag & Drop.
  *
  * - Eingeklappte Knoten werden im localStorage gemerkt.
- * - Die Suche filtert nach Name/Kürzel, blendet passende Einträge samt übergeordneten
+ * - Die Suche filtert nach Name/Kürzel/Stichwort, blendet passende Einträge samt übergeordneten
  *   Standorten ein und hebt den Treffer hervor (eingeklappte Äste werden dabei geöffnet).
  * - Drag & Drop am Griff: oberes/unteres Viertel eines Eintrags = davor/danach einsortieren,
  *   Mitte = als Unterstandort einordnen. Gespeichert wird per POST /locations/{id}/move.

@@ -142,6 +142,15 @@ input[aria-invalid="true"], .input-error, .has-error input, .has-error select { 
 }
 
 .picker-results li button:hover, .picker-results li button.is-active { background: var(--color-primary-soft); }
+/* Einrückung hierarchischer Einträge (Standortbaum) */
+.picker-results li button.picker-depth-1 { padding-left: calc(var(--space-3) + 14px); }
+.picker-results li button.picker-depth-2 { padding-left: calc(var(--space-3) + 28px); }
+.picker-results li button.picker-depth-3 { padding-left: calc(var(--space-3) + 42px); }
+.picker-results li button.picker-depth-4 { padding-left: calc(var(--space-3) + 56px); }
+.picker-results li button.picker-depth-5 { padding-left: calc(var(--space-3) + 70px); }
+.picker-results li button.picker-depth-6 { padding-left: calc(var(--space-3) + 84px); }
+.picker-results li button.picker-depth-7 { padding-left: calc(var(--space-3) + 98px); }
+.picker-results li button.picker-depth-8 { padding-left: calc(var(--space-3) + 112px); }
 .picker-results .result-meta { font-size: var(--font-size-xs); color: var(--color-text-muted); }
 .picker-selected {
     display: flex;

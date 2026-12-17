@@ -23,6 +23,7 @@
         <div class="card-header"><h2>Details</h2></div>
         <dl class="detail-list">
             <dt>Kürzel</dt><dd><?= e($row['code'] ?? '–') ?></dd>
+            <dt>Stichworte</dt><dd><?= e(trim((string) ($row['keywords'] ?? '')) !== '' ? $row['keywords'] : '–') ?></dd>
             <dt>Pfad</dt><dd><?= e($row['full_path']) ?></dd>
             <dt>Ebene</dt><dd><?= (int) $row['depth'] + 1 ?></dd>
             <dt>Angelegt</dt><dd><?= fmt_datetime($row['created_at']) ?></dd>

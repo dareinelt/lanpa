@@ -51,4 +51,11 @@ final class LocationTreeTest extends TestCase
             $this->assertFalse(array_key_exists('children', $row));
         }
     }
+
+    public function testNormalizeKeywordsTrimsDeduplicatesAndFormats(): void
+    {
+        $this->assertNull(LocationService::normalizeKeywords(null));
+        $this->assertNull(LocationService::normalizeKeywords(' , ; '));
+        $this->assertSame('Drucker, Serverraum, Lager', LocationService::normalizeKeywords(' Drucker, Serverraum; drucker ,  Lager '));
+    }
 }

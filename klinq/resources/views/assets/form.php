@@ -156,12 +156,34 @@
             </div>
         </div>
         <div class="form-row">
-            <div class="form-group">
+            <?php
+            $locationId = form_value($row, 'location_id');
+            $selectedLocation = null;
+            if ($locationId !== '') {
+                foreach ($locationOptions as $l) {
+                    if ((int) $l['id'] === (int) $locationId) {
+                        $selectedLocation = [
+                            'id' => (int) $l['id'],
+                            'name' => (string) $l['name'] . ((int) ($l['is_active'] ?? 1) === 1 ? '' : ' (inaktiv)'),
+                            'meta' => (string) $l['full_path'] !== (string) $l['name'] ? (string) $l['full_path'] : '',
+                        ];
+                        break;
+                    }
+                }
+            }
+            ?>
+            <div class="form-group picker<?= has_error('location_id') ? ' has-error' : '' ?>" data-picker data-picker-browse data-search-url="/api/locations/search" data-location-picker>
                 <label for="f-location">Standort</label>
-                <select id="f-location" name="location_id">
-                    <option value="">Kein Standort</option>
-                    <?php foreach ($locationOptions as $l): ?><option value="<?= (int) $l['id'] ?>"<?= selected(form_value($row, 'location_id'), $l['id']) ?>><?= str_repeat('  ', (int) $l['depth']) ?><?= e($l['name']) ?><?= (int) ($l['is_active'] ?? 1) === 1 ? '' : ' (inaktiv)' ?></option><?php endforeach; ?>
-                </select>
+                <input type="hidden" name="location_id" value="<?= e((string) ($selectedLocation['id'] ?? '')) ?>" data-picker-value>
+                <div class="picker-selected" data-picker-selected<?= $selectedLocation ? '' : ' hidden' ?>>
+                    <span class="picker-selected-text">
+                        <span class="picker-selected-label" data-picker-label><?= e($selectedLocation['name'] ?? '') ?></span>
+                        <span class="text-muted text-sm" data-picker-meta><?= e($selectedLocation['meta'] ?? '') ?></span>
+                    </span>
+                    <button type="button" class="btn btn-ghost btn-sm picker-clear" data-picker-clear aria-label="Auswahl entfernen"><?= icon('x') ?></button>
+                </div>
+                <input id="f-location" type="search" class="picker-input" placeholder="Standort suchen (Name, Pfad, Kürzel, Stichwort) …" autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list" data-picker-input<?= $selectedLocation ? ' hidden' : '' ?>>
+                <ul class="picker-results" role="listbox" hidden data-picker-results></ul>
                 <?= field_error('location_id') ?>
             </div>
             <div class="form-group">

@@ -1,7 +1,7 @@
 <?php /** Rekursiver Baum. Erwartet: $nodes, $types, $can; optional $treeParentId */ ?>
 <ul<?= empty($treeParentId) ? ' data-tree-root' : '' ?>>
 <?php foreach ($nodes as $node): ?>
-    <li class="tree-item" data-tree-id="<?= (int) $node['id'] ?>" data-tree-search="<?= e(mb_strtolower(trim($node['name'] . ' ' . ($node['code'] ?? '')))) ?>">
+    <li class="tree-item" data-tree-id="<?= (int) $node['id'] ?>" data-tree-search="<?= e(mb_strtolower(trim($node['name'] . ' ' . ($node['code'] ?? '') . ' ' . ($node['keywords'] ?? '')))) ?>">
         <div class="tree-node <?= (int) $node['is_active'] ? '' : 'is-inactive' ?>">
             <button type="button" class="tree-toggle<?= $node['children'] ? '' : ' is-leaf' ?>" data-tree-toggle aria-expanded="true" title="Unterstandorte einklappen" aria-label="Unterstandorte von <?= e($node['name']) ?> einklappen"<?= $node['children'] ? '' : ' disabled' ?>><?= icon('chevron-down') ?></button>
             <?php if ($can('locations.manage')): ?><span class="tree-handle" data-tree-handle draggable="true" title="Ziehen zum Verschieben" aria-hidden="true"><?= icon('grip') ?></span><?php endif; ?>

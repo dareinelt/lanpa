@@ -140,14 +140,32 @@ final class LocationController extends BaseController
     public function search(Request $request): Response
     {
         $term = trim($request->queryString('q'));
-        $rows = $term === '' ? array_slice($this->locations->all(true), 0, 30) : $this->locations->search($term, 30);
+        $rows = $term === ''
+            ? array_slice(LocationService::flatten($this->locations->all(true)), 0, 30)
+            : $this->locations->search($term, 30);
 
-        return $this->json(['items' => array_map(static fn (array $r): array => [
-            'id' => (int) $r['id'],
-            'name' => $r['name'],
-            'path' => $r['full_path'],
-            'type' => LocationRepository::TYPES[$r['type']] ?? $r['type'],
-        ], $rows)]);
+        return $this->json(['items' => array_map(static function (array $r): array {
+            $type = LocationRepository::TYPES[$r['type']] ?? $r['type'];
+            $meta = [$type];
+            if ((string) $r['full_path'] !== (string) $r['name']) {
+                $meta[] = (string) $r['full_path'];
+            }
+            $keywords = trim((string) ($r['keywords'] ?? ''));
+            if ($keywords !== '') {
+                $meta[] = 'Stichworte: ' . $keywords;
+            }
+
+            return [
+                'id' => (int) $r['id'],
+                'name' => $r['name'],
+                'label' => $r['name'],
+                'path' => $r['full_path'],
+                'type' => $type,
+                'depth' => (int) ($r['depth'] ?? 0),
+                'keywords' => $keywords,
+                'meta' => implode(' · ', $meta),
+            ];
+        }, $rows)]);
     }
 
     private function form(Request $request, ?array $row, ?int $presetParent): Response

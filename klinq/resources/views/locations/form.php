@@ -41,6 +41,12 @@
                 <?= field_error('sort_order') ?>
             </div>
         </div>
+        <div class="form-group">
+            <label for="f-keywords">Stichworte <span class="text-muted">(optional, durch Komma getrennt)</span></label>
+            <input id="f-keywords" name="keywords" value="<?= e(form_value($row, 'keywords')) ?>" maxlength="500" placeholder="z. B. Drucker, Serverraum, Verwaltung">
+            <?= field_error('keywords') ?>
+            <span class="form-hint">Nach diesen Stichworten sucht die Standortauswahl zusätzlich.</span>
+        </div>
         <label class="checkbox-field"><input type="checkbox" name="is_active" value="1"<?= form_checked($row, 'is_active') ?>> <span>Aktiv</span></label>
         <div class="form-actions">
             <button type="submit" class="btn btn-primary"><?= icon('check') ?> Speichern</button>

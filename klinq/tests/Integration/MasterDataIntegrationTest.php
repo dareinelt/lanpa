@@ -42,6 +42,28 @@ final class MasterDataIntegrationTest extends DatabaseTestCase
         }, 'Unterstandort');
     }
 
+    public function testLocationKeywordsAreNormalizedAndSearchable(): void
+    {
+        $svc = $this->c->get(LocationService::class);
+        $repo = $this->c->get(LocationRepository::class);
+
+        $site = $svc->create(['name' => 'Peine Stichwort', 'type' => 'site', 'keywords' => 'Verwaltung, Drucker; verwaltung', 'is_active' => '1']);
+        $room = $svc->create(['name' => 'Raum 2.20', 'type' => 'room', 'parent_id' => (string) $site, 'keywords' => 'Kopierer, Drucker', 'is_active' => '1']);
+
+        $this->assertSame('Verwaltung, Drucker', $repo->find($site)['keywords']);
+
+        $hits = $repo->search('Kopierer');
+        $this->assertCount(1, $hits);
+        $this->assertSame($room, (int) $hits[0]['id']);
+        $this->assertSame(1, (int) $hits[0]['depth']);
+        $this->assertSame('Kopierer, Drucker', $hits[0]['keywords']);
+
+        $existing = $repo->find($room);
+        $svc->update($room, $existing, ['name' => 'Raum 2.20', 'type' => 'room', 'parent_id' => (string) $site, 'keywords' => '', 'is_active' => '1']);
+        $this->assertNull($repo->find($room)['keywords']);
+        $this->assertSame([], $repo->search('Kopierer'));
+    }
+
     public function testDeactivatingLocationCascadesToChildren(): void
     {
         $svc = $this->c->get(LocationService::class);

@@ -12,6 +12,7 @@ use App\Support\Validator;
 final class LocationService
 {
     public const SEPARATOR = ' / ';
+    public const KEYWORDS_MAX = 500;
 
     public function __construct(
         private readonly LocationRepository $locations,
@@ -71,6 +72,35 @@ final class LocationService
         $walk(self::buildTree($rows), 0);
 
         return $out;
+    }
+
+    /**
+     * Bereinigt optionale Stichworte: komma-/semikolongetrennt, getrimmt, ohne Dubletten
+     * (Groß-/Kleinschreibung egal), Ausgabe kommagetrennt.
+     */
+    public static function normalizeKeywords(?string $value): ?string
+    {
+        $parts = preg_split('/[,;\r\n]+/', (string) $value) ?: [];
+        $unique = [];
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if ($part === '') {
+                continue;
+            }
+            $key = mb_strtolower($part);
+            if (!array_key_exists($key, $unique)) {
+                $unique[$key] = $part;
+            }
+        }
+        if ($unique === []) {
+            return null;
+        }
+        $normalized = implode(', ', array_values($unique));
+        if (mb_strlen($normalized) > self::KEYWORDS_MAX) {
+            throw ValidationException::single('keywords', 'Stichworte dürfen höchstens ' . self::KEYWORDS_MAX . ' Zeichen lang sein.');
+        }
+
+        return $normalized;
     }
 
     /** @param array<string,mixed> $input */
@@ -227,11 +257,13 @@ final class LocationService
             ->string('name', 'Name', true, 150)
             ->in('type', 'Typ', array_keys(LocationRepository::TYPES), true)
             ->string('code', 'Kürzel', false, 50)
+            ->string('keywords', 'Stichworte', false, self::KEYWORDS_MAX)
             ->id('parent_id', 'Übergeordneter Standort')
             ->int('sort_order', 'Sortierung', false, -9999, 9999)
             ->bool('is_active')
             ->validated();
         $data['sort_order'] ??= 0;
+        $data['keywords'] = self::normalizeKeywords($data['keywords']);
 
         if (str_contains($data['name'], trim(self::SEPARATOR))) {
             throw ValidationException::single('name', 'Der Name darf kein „/“ enthalten.');

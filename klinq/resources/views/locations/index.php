@@ -13,7 +13,7 @@
         <div class="tree-toolbar">
             <div class="search-box tree-search">
                 <?= icon('search') ?>
-                <input type="search" data-tree-search-input placeholder="Standorte durchsuchen (Name oder Kürzel) …" aria-label="Standorte durchsuchen" autocomplete="off">
+                <input type="search" data-tree-search-input placeholder="Standorte durchsuchen (Name, Kürzel oder Stichwort) …" aria-label="Standorte durchsuchen" autocomplete="off">
             </div>
             <div class="tree-toolbar-actions">
                 <button type="button" class="btn btn-ghost btn-sm" data-tree-expand-all><?= icon('chevron-down') ?> Alle aufklappen</button>

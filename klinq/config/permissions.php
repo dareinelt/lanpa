@@ -10,7 +10,7 @@ declare(strict_types=1);
  */
 $all = [
     'dashboard.view',
-    'assets.view', 'assets.manage', 'assets.retire',
+    'assets.view', 'assets.manage', 'assets.retire', 'assets.delete',
     'labels.print',
     'movements.view', 'movements.checkout', 'movements.return', 'movements.complete',
     'handover.view', 'handover.manage', 'handover.sign', 'handover.template',
@@ -126,6 +126,8 @@ return [
     // Aufgaben an einen bestimmten Agenten. Admins haben diese Rechte ohnehin über
     // ihre Rolle; alle anderen Rollen benötigen die jeweilige Gruppe. "assetmanagement" gibt die
     // Rechte des Asset-Managements auch dann, wenn eine höhere Rolle (z. B. Help-Desk-Agent) gewinnt.
+    // "asset_loeschen" gibt das Löschen von Assets (assets.delete) frei; Admins haben das Recht
+    // über ihre Rolle, alle anderen Rollen benötigen diese Gruppe.
     // "vorlagen" ist die Help-Desk-Vorlagenrolle: Sie öffnet die Help-Desk-Administration mit dem
     // Reiter „Vorlagen“ und erlaubt das Anlegen eigener Vorlagen (persönlich oder für alle) –
     // Vorlagen anderer Benutzer verwalten weiterhin nur "helpdesk.templates.manage".
@@ -133,6 +135,7 @@ return [
     // (suppliers.view, suppliers.manage) ohne Vollzugriff auf Einkauf oder Administration.
     'groups' => [
         'assetmanagement' => $assetManagement,
+        'asset_loeschen' => ['assets.delete'],
         'statistik' => ['helpdesk.reports'],
         'ticketaufruf' => ['helpdesk.view_history'],
         'ticket_loeschen' => ['helpdesk.delete'],
@@ -143,6 +146,7 @@ return [
     ],
     'group_labels' => [
         'assetmanagement' => 'Asset-Management',
+        'asset_loeschen' => 'Darf Assets löschen',
         'statistik' => 'Statistik',
         'ticketaufruf' => 'Darf Ticketaufruf auswerten',
         'ticket_loeschen' => 'Darf Tickets löschen',

@@ -70,6 +70,12 @@ Jede Änderung erzeugt Einträge in `asset_history` – mit Klartext (alter → 
 
 Bearbeitungen verwenden **optimistisches Locking** (`assets.version`): Speichert eine zweite Person zwischenzeitlich, wird die Änderung abgewiesen und die Seite zum Neuladen aufgefordert – stille Überschreibungen sind ausgeschlossen.
 
+## Löschen
+
+Assets lassen sich in der Detailansicht oder über die Aktion in der Liste **unwiderruflich löschen** (`POST /assets/{id}/delete`, Recht `assets.delete`). Das Recht haben Admins über ihre Rolle; alle anderen Rollen erhalten es über die Berechtigungsgruppe **„Darf Assets löschen“** (`asset_loeschen`), die in der Benutzerverwaltung per Checkbox zugewiesen oder im Intranet über die AD-Gruppe `klinq_asset_delete_groups` vergeben wird.
+
+Beim Löschen werden die Asset-Historie, Lizenzzuordnungen und Dokumente des Assets entfernt. Untergeordnete Assets sowie Wareneingangspositionen und Importzeilen verlieren ihre Verknüpfung. **Nicht löschbar** sind Assets mit Bewegungen (Entnahmen/Retouren) oder mit verknüpften Help-Desk-Tickets; die Bestands- und Ticketdaten bleiben über die Fremdschlüssel (`RESTRICT`) erhalten. Die Löschung wird im Audit-Log protokolliert.
+
 ## Liste, Filter und Suche
 
 - Status-Tabs (Aktive, Lagerbestand, Ausgegeben, …, Alle) mit Trefferzahlen; Filter nach Typ, Standort (inklusive untergeordneter Standorte), Kostenstelle, Hersteller und Garantiestatus.
@@ -121,6 +127,7 @@ Abzugrenzen ist **Verbrauchsmaterial** (Artikel mit „Verbrauchsmaterial“, z.
 | `assets.view` | Liste, Detail, Suche |
 | `assets.manage` | Anlegen, Bearbeiten, Statuswechsel, Kommentare |
 | `assets.retire` | Ausmustern / Entsorgen |
+| `assets.delete` | Assets unwiderruflich löschen (Admin oder Berechtigungsgruppe „Darf Assets löschen“) |
 | `settings.manage` | Kataloge Assettypen und Kategorien pflegen (Auswertung & System → Kataloge) |
 
 ## Relevante Klassen

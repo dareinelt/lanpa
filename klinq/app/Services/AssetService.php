@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\ConflictException;
+use App\Exceptions\NotFoundException;
 use App\Exceptions\ValidationException;
 use App\Repositories\ArticleRepository;
 use App\Repositories\AssetHistoryRepository;
@@ -61,7 +62,8 @@ final class AssetService
         private readonly AssetHistoryRepository $history,
         private readonly InventoryNumberService $numbers,
         private readonly AuditLogService $audit,
-        private readonly CurrentUser $currentUser
+        private readonly CurrentUser $currentUser,
+        private readonly ?DocumentService $documents = null
     ) {}
 
     /**
@@ -171,6 +173,48 @@ final class AssetService
             throw ValidationException::single('note', 'Bitte einen Text eingeben.');
         }
         $this->history->add($id, $this->entry('note', null, null, null, note: $note));
+    }
+
+    /**
+     * Löscht ein Asset unwiderruflich. Bewegungen und Help-Desk-Verknüpfungen verhindern das
+     * Löschen, weil Bestandsdaten erhalten bleiben (Fremdschlüssel RESTRICT). Historie,
+     * Lizenzzuordnungen und Dokumente des Assets werden mit entfernt.
+     *
+     * @param array<string,mixed>|null $existing
+     */
+    public function delete(int $id, ?array $existing = null): void
+    {
+        $this->currentUser->require('assets.delete');
+        $row = $existing ?? $this->assets->find($id);
+        if ($row === null) {
+            throw new NotFoundException('Asset nicht gefunden.');
+        }
+
+        try {
+            $this->assets->transaction(function () use ($id, $row): void {
+                $blockers = $this->assets->deleteBlockers($id);
+                $messages = [];
+                if ($blockers['movements'] > 0) {
+                    $messages[] = 'Das Asset besitzt Bewegungen (Entnahmen/Retouren) und kann nicht gelöscht werden.';
+                }
+                if ($blockers['tickets'] > 0) {
+                    $messages[] = 'Das Asset ist mit Help-Desk-Tickets verknüpft und kann nicht gelöscht werden.';
+                }
+                if ($messages !== []) {
+                    throw ValidationException::single('delete', implode(' ', $messages));
+                }
+                if ($this->assets->delete($id) === 0) {
+                    throw new NotFoundException('Asset nicht gefunden.');
+                }
+                $this->documents?->deleteForEntity('asset', $id);
+                $this->audit->log('delete', 'asset', $id, self::label($row), $row, null);
+            });
+        } catch (\PDOException $e) {
+            if ((string) $e->getCode() === '23000') {
+                throw ValidationException::single('delete', 'Das Asset ist mit Bewegungen oder Help-Desk-Tickets verknüpft und kann nicht gelöscht werden.');
+            }
+            throw $e;
+        }
     }
 
     /**

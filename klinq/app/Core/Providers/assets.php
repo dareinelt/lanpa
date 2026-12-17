@@ -23,6 +23,7 @@ use App\Repositories\TicketRepository;
 use App\Security\CurrentUser;
 use App\Services\AssetService;
 use App\Services\AuditLogService;
+use App\Services\DocumentService;
 use App\Services\InventoryNumberService;
 use App\Services\SearchService;
 
@@ -40,7 +41,8 @@ return static function (Container $c): void {
         $c->get(AssetHistoryRepository::class),
         $c->get(InventoryNumberService::class),
         $c->get(AuditLogService::class),
-        $c->get(CurrentUser::class)
+        $c->get(CurrentUser::class),
+        $c->get(DocumentService::class)
     ));
     $c->singleton(SearchService::class, static fn (Container $c): SearchService => new SearchService(
         $c->get(AssetRepository::class),

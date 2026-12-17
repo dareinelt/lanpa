@@ -252,6 +252,28 @@ Runner::test('KLINQ: Lieferanten anlegen ist eine eigene Berechtigungsgruppe ohn
     Assert::same([], $agent['permission_groups'], 'Ohne Gruppe erhält ein Agent keine Lieferantenfreigabe');
 });
 
+Runner::test('KLINQ: Asset löschen ist eine eigene Berechtigungsgruppe ohne Rollenwechsel', static function (): void {
+    $config = klinqConfig([
+        'klinq_asset_groups' => 'GG-Assets',
+        'klinq_asset_delete_groups' => 'GG-Asset-Loeschen',
+    ]);
+
+    $assets = $config->resolve(['gg-assets']);
+    Assert::same('assetmanagement', $assets['role']);
+    Assert::same(['assetmanagement'], $assets['permission_groups'], 'Ohne Gruppe kein Löschrecht');
+
+    $deleter = $config->resolve(['gg-assets', 'gg-asset-loeschen']);
+    Assert::same('assetmanagement', $deleter['role']);
+    Assert::same(['assetmanagement', 'asset_loeschen'], $deleter['permission_groups']);
+    Assert::same(['assets'], $deleter['areas']);
+
+    $only = $config->resolve(['gg-asset-loeschen']);
+    Assert::same('portal', $only['role'], 'Die Gruppe ersetzt keine Rolle');
+    Assert::same(['asset_loeschen'], $only['permission_groups']);
+    Assert::same(['assets', 'portal'], $only['areas']);
+    Assert::true($only['elevated']);
+});
+
 Runner::test('KLINQ: Administration umfasst alle Bereiche', static function (): void {
     $access = klinqConfig(['klinq_admin_groups' => 'GG-Intranet-Admin'])->resolve(['gg-intranet-admin']);
 

@@ -103,7 +103,7 @@
                 <td class="mono"><?= e($r['cost_center_number'] ?? '–') ?></td>
                 <td class="text-sm<?= $warrantyExpired ? ' text-danger' : '' ?>"><?= fmt_date($r['warranty_until']) ?></td>
                 <td><?= badge($r['status_name'], $r['status_color']) ?></td>
-                <td class="table-actions"><?php if ($can('assets.manage')): ?><a class="btn btn-ghost btn-sm" href="/assets/<?= (int) $r['id'] ?>/edit" title="Bearbeiten"><?= icon('pen') ?></a><?php endif; ?></td>
+                <td class="table-actions"><?php if ($can('assets.manage')): ?><a class="btn btn-ghost btn-sm" href="/assets/<?= (int) $r['id'] ?>/edit" title="Bearbeiten"><?= icon('pen') ?></a><?php endif; ?><?php if ($can('assets.delete')): ?><form method="post" action="/assets/<?= (int) $r['id'] ?>/delete" class="inline-form" data-confirm="Asset <?= e(asset_label($r)) ?> unwiderruflich löschen?"><?= csrf_field() ?><button type="submit" class="btn btn-ghost btn-sm" title="Löschen" aria-label="Löschen"><?= icon('trash') ?></button></form><?php endif; ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>

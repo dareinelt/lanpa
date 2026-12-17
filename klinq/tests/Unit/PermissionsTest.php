@@ -204,6 +204,27 @@ final class PermissionsTest extends TestCase
         $this->assertFalse($user->can('helpdesk.delete'));
     }
 
+    public function testAssetDeleteRequiresAdminOrDedicatedGroup(): void
+    {
+        $this->assertTrue($this->permissions->groupExists('asset_loeschen'));
+        $this->assertSame('Darf Assets löschen', $this->permissions->groupLabels()['asset_loeschen'] ?? null);
+        $this->assertTrue($this->permissions->groupHas('asset_loeschen', 'assets.delete'));
+        $this->assertSame(['assets.delete'], $this->permissions->forGroup('asset_loeschen'));
+
+        $this->assertTrue($this->permissions->roleHas('admin', 'assets.delete'));
+        foreach (['assetmanagement', 'lager', 'einkauf', 'helpdesk_agent', 'helpdesk_lead', 'helpdesk_admin', 'readonly', 'portal'] as $role) {
+            $this->assertFalse($this->permissions->roleHas($role, 'assets.delete'), $role . ' löscht standardmäßig keine Assets');
+            $this->assertFalse($this->permissions->hasEffective($role, [], 'assets.delete'));
+            $this->assertTrue($this->permissions->hasEffective($role, ['asset_loeschen'], 'assets.delete'), $role . ' mit Gruppe darf Assets löschen');
+        }
+
+        $user = new CurrentUser($this->permissions);
+        $user->login(['id' => 4, 'username' => 'lager', 'display_name' => 'Lager', 'role' => 'lager']);
+        $this->assertFalse($user->can('assets.delete'));
+        $user->login(['id' => 4, 'username' => 'lager', 'display_name' => 'Lager', 'role' => 'lager', 'groups' => ['asset_loeschen']]);
+        $this->assertTrue($user->can('assets.delete'));
+    }
+
     public function testSupplierGroupGrantsSupplierManagementWithoutOrderOrAdminRights(): void
     {
         $this->assertTrue($this->permissions->groupExists('lieferanten'));

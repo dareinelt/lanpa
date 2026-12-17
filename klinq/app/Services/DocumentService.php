@@ -201,6 +201,14 @@ final class DocumentService
         $this->audit->log('delete', 'document', (int) $document['id'], (string) $document['original_name']);
     }
 
+    /** Löscht alle Dokumente eines Objekts inklusive Dateien. */
+    public function deleteForEntity(string $entityType, int $entityId): void
+    {
+        foreach ($this->documents->forEntity($entityType, $entityId) as $document) {
+            $this->delete($document);
+        }
+    }
+
     /** @param array<string,mixed> $document */
     public function isImage(array $document): bool
     {

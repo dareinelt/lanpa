@@ -19,6 +19,7 @@ return static function (Router $router, Container $c): void {
     $router->post('/assets/{id}', static fn (Request $r): Response => $ctl()->update($r), 'assets.manage');
     $router->post('/assets/{id}/status', static fn (Request $r): Response => $ctl()->changeStatus($r), 'assets.manage');
     $router->post('/assets/{id}/note', static fn (Request $r): Response => $ctl()->addNote($r), 'assets.manage');
+    $router->post('/assets/{id}/delete', static fn (Request $r): Response => $ctl()->delete($r), 'assets.delete');
     $router->get('/assets/{id}', static fn (Request $r): Response => $ctl()->show($r), 'assets.view');
 
     $router->get('/api/assets/search', static fn (Request $r): Response => $ctl()->search($r), 'assets.view');

@@ -219,6 +219,14 @@ $eventClass = ['status_changed' => 'is-warning', 'created' => 'is-success', 'che
     <?php endif; ?>
 </div>
 
+<?php if ($can('assets.delete')): ?>
+<div class="card mt-4" id="delete">
+    <div class="card-header"><h2>Asset löschen</h2></div>
+    <p class="text-muted text-sm">Das Asset wird unwiderruflich gelöscht. Historie, Lizenzzuordnungen und Dokumente werden ebenfalls entfernt; untergeordnete Assets sowie Verknüpfungen in Wareneingängen und Importen werden gelöst. Assets mit Bewegungen oder verknüpften Help-Desk-Tickets können nicht gelöscht werden.</p>
+    <form method="post" action="/assets/<?= (int) $row['id'] ?>/delete" data-confirm="Asset <?= e(asset_label($row)) ?> unwiderruflich löschen? Historie, Lizenzzuordnungen und Dokumente werden ebenfalls entfernt."><?= csrf_field() ?><button type="submit" class="btn btn-danger"><?= icon('trash') ?> Asset löschen</button></form>
+</div>
+<?php endif; ?>
+
 <?php if ($can('assets.manage')): ?>
 <dialog id="status-dialog" class="dialog">
     <form method="post" action="/assets/<?= (int) $row['id'] ?>/status">
